@@ -91,3 +91,26 @@ test('packaged Desktop JSON strings preserve exit codes without exposing output'
   assert.deepEqual(events.slice(-3).map(e=>e.outcome), ['success','failure','unknown'])
   assert.ok(!JSON.stringify(events).includes('private'))
 })
+
+test('optional foreground request marks only the selected document and restores its title', async () => {
+  const {adapter,doc} = fixture()
+  doc.title = 'Original'
+  const requests = []
+  const ok = await adapter.open('a', async token => {
+    requests.push(token)
+    assert.equal(doc.title, 'AgentPad:' + token)
+    doc.visibilityState = 'visible'
+    doc.hasFocus = () => true
+    return true
+  })
+  assert.equal(requests.length,1)
+  assert.equal(ok,true)
+  assert.equal(doc.title,'Original')
+})
+
+test('failed focus cannot overwrite a new title or acknowledge the chat', async () => {
+  const {adapter,doc} = fixture()
+  doc.title = 'Original'
+  assert.equal(await adapter.open('a', async () => {doc.title='New'; return false}),false)
+  assert.equal(doc.title,'New')
+})

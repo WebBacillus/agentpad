@@ -88,11 +88,30 @@ export function createAdapter(host, emit, doc = document) {
   sync()
   usage()
   return {
-    async open(storedId) {
+    async open(storedId, foreground) {
       sync()
       if (!current() || ![...ids.values()].includes(storedId)) return false
       await host.openSession(storedId, {profile})
-      return current() && visible() && state.focusedStoredSessionId.get() === storedId
+      const selected = () => current() && state.focusedStoredSessionId.get() === storedId
+      if (!selected()) return false
+      if (!foreground || visible()) return visible()
+      // A process and class can own multiple windows. Mark this one only.
+      const title = doc.title
+      const token = crypto.randomUUID()
+      const marker = 'AgentPad:' + token
+      doc.title = marker
+      let timer
+      try {
+        const expired = new Promise(resolve => { timer = setTimeout(() => resolve(false), 2000) })
+        if (!await Promise.race([foreground(token), expired])) return false
+        for (let i = 0; i < 20 && selected() && !visible(); i++) {
+          await new Promise(resolve => setTimeout(resolve, 20))
+        }
+        return selected() && visible()
+      } finally {
+        clearTimeout(timer)
+        if (doc.title === marker) doc.title = title
+      }
     },
     dispose() {
       disposed = true

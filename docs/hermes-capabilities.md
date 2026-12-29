@@ -1,6 +1,12 @@
 # Hermes Desktop capability probe
 
-Status: partial live verification, 2026-12-29. Foreground gate remains open.
+Status: partial live verification, 2026-12-29. Hyprland foreground confirmed for the current chat. Cross-chat gate remains open.
+
+## Optional Hyprland foreground provider
+
+On Hyprland 0.57.2 with Lua dispatch, `adapter.open(storedId, foreground)` can temporarily mark the selected window with a random UUID. The callback should send that token through an authenticated bridge to `agentpad.hyprland.focus_window` off the event loop. The token is a window selector, not authentication. The provider requires one mapped Hermes match, dispatches by validated address and verifies the active client. The plugin separately checks document focus, visibility and selected chat and restores the previous title unless replaced by the app. Without the callback it only checks SDK navigation.
+
+Live probes verified both same-process windows separately and restored the initial foreground window. A temporary current-chat probe also confirmed renderer focus after dispatch. The probes were removed. The palette command alone does not run Python; permanent transport is Task 2. Minimized windows, different stored targets and other compositors remain unverified.
 
 Two packaged Desktop windows independently connected to a temporary loopback WebSocket with origin `file://`. Both reported stored and runtime identities and measured usage. The working window emitted tool start and complete events while Brave was foreground. Tool results arrived as JSON strings; after adding decoding, controlled terminal exits 7 and 0 produced failure and success respectively. Only numeric flags and counters were transmitted. The diagnostic listener was stopped and the repository plugin restored.
 
