@@ -1,0 +1,13 @@
+# Hermes Desktop capability probe
+
+Status: partial live verification, 2026-12-29. Foreground gate remains open.
+
+Two packaged Desktop windows independently connected to a temporary loopback WebSocket with origin `file://`. Both reported stored and runtime identities and measured usage. The working window emitted tool start and complete events while Brave was foreground. Tool results arrived as JSON strings; after adding decoding, controlled terminal exits 7 and 0 produced failure and success respectively. Only numeric flags and counters were transmitted. The diagnostic listener was stopped and the repository plugin restored.
+
+Calling openSession for the current stored chat while unfocused resolved, but Hermes was still unfocused after 1.2 seconds. This does not prove switching between different chats or restoring a minimized window. Before adding a compositor dependency, test a different saved target. Distinguish the two windows; never focus an arbitrary match by class. Origin alone is not authentication.
+
+The local Hermes checkout defines focus, profile, busy and usage atoms and openSession in `apps/desktop/src/sdk/index.ts`. `apps/shared/src/gateway-contract.generated.ts` declares `tool.complete.result` as unknown, not a universal success flag. Only explicit structured outcomes are classified. No transcript parsing. Canonical approval and clarification events are defined in `apps/shared/src/gateway-events.ts`; actual delivery requires testing.
+
+With approval, temporarily load `adapters/hermes/plugin.js` as `agentpad/plugin.js` in the active Desktop plugin directory. Observe only AgentPad debug entries; they use temporary numeric labels. Visit two saved chats in one local profile, leave one working and confirm labels stay distinct. Check measured usage, a successful tool, a failed tool and prompt events. Select the AgentPad palette action, then minimize Hermes within five seconds. Confirm which chat opens, whether the window rises and whether focus is acknowledged. Test loopback availability separately before adopting a transport. Remove the temporary copy after testing.
+
+Not yet established: visibility of never-focused chats, behavior during runtime remapping, background usage coverage, delayed hydration, raising minimized windows, actual tool outcomes, prompts, local socket permissions or MK1 support. No IPC or automatic controls in this probe.
