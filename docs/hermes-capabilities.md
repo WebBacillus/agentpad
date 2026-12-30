@@ -30,7 +30,9 @@ User check, 2026-12-30: opening a chat through the bridge from a terminal worked
 
 Live check, 2026-12-30, with a temporary pin file: a working and an idle chat took rows 1 and 2. After the core restarted, the pinned chat was restored to row 1 as offline and returned to working when Hermes reconnected.
 
-- A Hermes window only knows chats selected in it since it loaded. For a pinned chat no window has visited, the core sends the open to the window used last, and the plugin opens it only if the read only `session.list` RPC (latest 1000 unarchived chats) still contains it. Live check: a pin for a nonexistent chat changed nothing. Opening an existing unvisited pin awaits the user check.
+- A Hermes window only knows chats selected in it since it loaded. For a pinned chat no window has visited, the core sends the open to the window used last (any connected window if none has been used since the core started), and the plugin opens it only if Hermes still lists it.
+- Neither list is complete, so the plugin accepts either one. `listPersistedSessions` stops at the newest 500 chats. The `session.list` RPC refuses a limit above 200, lists saved chats only with `scope: 'stored'`, and leaves out `local-` chats, which current Desktop creates.
+- Live check, 2026-12-30, with the final open replaced by a recorder: all 197 saved top level chats were found; an archived chat and two made up ids were refused. The first version asked `session.list` for 1000 rows, was refused, and so never opened any unvisited pin. Actually opening one awaits the user check.
 - When no chat is selected (New Chat), the adapter reports the previous one as no longer watched, so its result is not marked as seen.
 
 ## Views

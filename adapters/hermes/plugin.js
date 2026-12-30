@@ -156,9 +156,18 @@ export function createAdapter(host, emit, doc = document) {
   // openSession routes to any id it is given, so ask Hermes about a pin this
   // window has not visited. Deleted, archived or unverifiable means no.
   async function exists(storedId) {
+    // Neither read is complete: one stops at the newest 500 chats, the other
+    // leaves out `local-` chats. Either one listing it is proof enough.
+    const found = async read => {
+      const {sessions} = await read
+      if (!sessions.some(session => session.id === storedId)) throw new Error('not listed')
+    }
     try {
-      const {sessions} = await host.request('session.list', {limit:1000})
-      return current() && sessions.some(session => session.id === storedId)
+      await Promise.any([
+        found(host.listPersistedSessions(null, {profile, limit:500})),
+        found(host.request('session.list', {profile, scope:'stored', query:storedId, limit:20}))
+      ])
+      return current()
     } catch { return false }
   }
   sync()

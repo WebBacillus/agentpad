@@ -11,6 +11,14 @@ hooks.deregister()
 const live = []
 afterEach(() => { for (const adapter of live.splice(0)) adapter.dispose() })
 
+// Limits and gaps measured on a live Hermes, 2026-12-30: more than 200 rows is
+// refused, only the stored scope lists saved chats, and `local-` chats are absent.
+function listStored(stored, {scope,limit,query}) {
+  if (limit > 200) throw new Error('JsonRpcGatewayError: invalid_params')
+  if (scope !== 'stored') return {sessions:[]}
+  return {sessions:stored.filter(id => !id.startsWith('local-') && id.includes(query ?? '')).slice(0,limit).map(id => ({id,title:'private'}))}
+}
+
 function fixture() {
   const values = { focusedSessionId:'r', focusedStoredSessionId:'a', focusedSessionProfile:'default',
     profile:'default', busyBySession:{}, focusedUsage:null, gateway:'open' }
@@ -19,7 +27,8 @@ function fixture() {
     get: () => values[k], listen: fn => { listeners.set(k, fn); return () => listeners.delete(k) }
   }]))
   const requests = []
-  const host = {state, pending:[], request: async (method,params) => {requests.push([method,params]); return method === 'session.list' ? {sessions:host.stored.map(id => ({id,title:'private'}))} : {approvals:host.pending}}, stored:[],
+  const host = {state, pending:[], request: async (method,params) => {requests.push([method,params]); return method === 'session.list' ? listStored(host.stored,params) : {approvals:host.pending}}, stored:[],
+    listPersistedSessions: async (route,{profile,limit}) => ({sessions:host.stored.filter(id => profile === 'default').slice(0,Math.min(500,limit)).map(id => ({id,title:'private'}))}),
     openSession: async id => {opened.push(id)},
     onEvent: (key, fn) => {listeners.set(key,fn); return () => listeners.delete(key)}}
   const doc = Object.assign(new EventTarget(), {visibilityState:'hidden',hasFocus:()=>false})
@@ -239,8 +248,26 @@ test('an unvisited pinned chat opens only when Hermes still lists it', async () 
 test('a pinned chat that cannot be checked is not opened', async () => {
   const f = fixture()
   f.host.request = async () => { throw new Error('offline') }
+  f.host.listPersistedSessions = f.host.request
   assert.equal(await f.adapter.open('pin',undefined,true),false)
   f.host.request = async () => { f.values.gateway = 'closed'; return {sessions:[{id:'pin'}]} }
   assert.equal(await f.adapter.open('pin',undefined,true),false)
   assert.deepEqual(f.opened,[])
+})
+
+test('unvisited pins are found among new local chats and old ones alike', async () => {
+  for (const id of ['local-new','old']) {
+    const f = fixture()
+    f.host.stored = id === 'old' ? [...Array.from({length:600},(_,i) => 'chat' + i),'old'] : ['local-new']
+    await f.adapter.open(id,undefined,true)
+    assert.deepEqual(f.opened,[id])
+  }
+})
+
+test('one unavailable list does not hide a chat the other one has', async () => {
+  const f = fixture()
+  f.host.stored = ['local-new']
+  f.host.request = async () => { throw new Error('offline') }
+  await f.adapter.open('local-new',undefined,true)
+  assert.deepEqual(f.opened,['local-new'])
 })
