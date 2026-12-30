@@ -5,8 +5,6 @@ from agentpad.protocol import Event
 from agentpad.roster import Roster
 from agentpad.views import AMBER, DIM_GREEN, GREEN, OFF, RED, YELLOW, View, flashing, render
 
-LIVE = ['generation', 'read', 'write', 'terminal', 'web', 'subagents', 'attention', 'error']
-
 
 class Desk:
     def __init__(self):
@@ -35,12 +33,8 @@ class Desk:
     def done(self, tool_id, outcome='success', chat='a', conn=1):
         self.send('tool.complete', chat, conn, toolId=tool_id, outcome=outcome)
 
-    def frame(self, view=View.LIVE, page=0, pin_held=False):
+    def frame(self, view=View.HOME, page=0, pin_held=False):
         return render(self.roster, self.activity, page, view, pin_held)
-
-    def live(self, row=0):
-        lights = self.frame().grid[row]
-        return {name: light for name, light in zip(LIVE, lights, strict=True) if light is not OFF}
 
     def history(self, row=0):
         return list(self.frame(View.HISTORY).grid[row])
@@ -58,66 +52,25 @@ def test_empty_frame_is_complete_and_dark(desk):
     assert frame.top == (GREEN, *(OFF,) * 7)
 
 
-# --- Live -------------------------------------------------------------------
+# --- Home -------------------------------------------------------------------
 
-@pytest.mark.parametrize('tool, column', [
-    ('read_file', 'read'), ('search_files', 'read'), ('patch', 'write'), ('write_file', 'write'),
-    ('terminal', 'terminal'), ('execute_code', 'terminal'), ('web_search', 'web'), ('browser_exec', 'web'),
-    ('mcp__playwright__browser_click', 'web'), ('delegate_task', 'subagents'),
-])
-def test_running_tool_lights_its_column(desk, tool, column):
-    desk.start()
-    assert desk.live() == {'generation': GREEN}
-    desk.call('1', tool)
-    assert desk.live() == {column: GREEN}
-    desk.done('1')
-    assert desk.live() == {'generation': GREEN}
-
-
-def test_overlapping_calls_may_end_in_any_order(desk):
-    desk.start()
-    desk.call('1', 'terminal')
-    desk.call('2', 'terminal')
-    desk.call('3', 'read_file')
-    desk.done('1')
-    assert desk.live() == {'terminal': GREEN, 'read': GREEN}
-    desk.done('3')
-    desk.done('2')
-    assert desk.live() == {'generation': GREEN}
-
-
-def test_unknown_tool_lights_no_column_but_counts_in_history(desk):
-    desk.start()
-    desk.call('1', 'something_new')
-    assert desk.live() == {}
-    desk.done('1')
-    assert desk.history()[-1] == GREEN
-
-
-def test_attention_and_error(desk):
-    desk.start()
-    desk.send('waiting', waiting=True)
-    assert desk.live()['attention'] == flashing(AMBER)
-    desk.finish(outcome='failure')
-    desk.send('waiting', waiting=False)
-    assert desk.live() == {'error': RED}
+def test_home_grid_stays_dark_while_chats_work_wait_and_fail(desk):
+    for name in 'abc':
+        desk.start(name)
+        desk.call('1', chat=name)
+        desk.done('1', chat=name)
+        desk.call('2', chat=name)
+    desk.send('waiting', 'b', waiting=True)
+    desk.finish('c', 'failure')
+    assert desk.frame().grid == ((OFF,) * 8,) * 8
+    assert desk.frame().side[:3] == (flashing(GREEN), flashing(AMBER), RED)
 
 
 def test_failed_tool_is_not_a_failed_chat(desk):
     desk.start()
     desk.call('1')
     desk.done('1', 'failure')
-    assert 'error' not in desk.live()
     assert desk.frame().side[0] == flashing(GREEN)
-
-
-@pytest.mark.parametrize('end', [
-    lambda d: d.finish(), lambda d: d.send('working', busy=False), lambda d: d.send('message.start')])
-def test_turn_boundary_clears_calls_that_never_reported(desk, end):
-    desk.start()
-    desk.call('1', 'terminal')
-    end(desk)
-    assert 'terminal' not in desk.live()
 
 
 # --- History ----------------------------------------------------------------
@@ -160,7 +113,6 @@ def test_two_windows_reporting_one_call_count_once(desk):
     desk.call('2', conn=2)
     desk.done('2', 'failure', conn=2)
     assert desk.history()[-3:] == [OFF, GREEN, RED]
-    assert desk.live() == {'generation': GREEN}
 
 
 def test_reused_call_id_counts_again(desk):
@@ -183,7 +135,6 @@ def test_disconnect_leaves_nothing_stale(desk):
         assert desk.frame(view).grid[0] == (OFF,) * 8
     assert desk.frame().side[0] is OFF
     desk.snapshot('a', conn=2, busy=True)
-    assert desk.live() == {'generation': GREEN}
     assert desk.history() == [OFF] * 8
 
 
@@ -191,17 +142,17 @@ def test_losing_one_window_keeps_what_the_other_reported(desk):
     for conn in (1, 2):
         desk.start(conn=conn)
         desk.call('1', conn=conn)
+        desk.done('1', conn=conn)
     desk.send('disconnect', None, 2)
-    assert desk.live() == {'terminal': GREEN}
+    assert desk.history()[-2:] == [OFF, GREEN]
 
 
-def test_fresh_snapshot_drops_calls_it_cannot_confirm(desk):
+def test_fresh_snapshot_keeps_finished_calls(desk):
     desk.start()
     desk.call('1')
     desk.done('1')
     desk.call('2')
     desk.snapshot('a', busy=True, usage=(100, 800))
-    assert desk.live() == {'generation': GREEN}
     assert desk.history()[-1] == GREEN
 
 
@@ -225,7 +176,7 @@ def test_top_shows_view_and_available_pages(desk):
         desk.start(name)
     assert desk.frame(View.HISTORY, 0).top == (OFF, GREEN, OFF, OFF, DIM_GREEN, OFF, OFF, OFF)
     assert desk.frame(View.LIMITS, 1).top == (OFF, OFF, GREEN, DIM_GREEN, DIM_GREEN, OFF, OFF, OFF)
-    assert desk.frame(View.LIVE, 2).top[3:5] == (DIM_GREEN, OFF)
+    assert desk.frame(View.HOME, 2).top[3:5] == (DIM_GREEN, OFF)
 
 
 def test_page_buttons_flash_for_attention_elsewhere(desk):
@@ -264,9 +215,9 @@ def test_remove_overlay_marks_only_removable_rows(desk):
     desk.start('b')
     desk.finish('b')
     before = desk.frame()
-    held = render(desk.roster, desk.activity, 0, View.LIVE, False, True)
+    held = render(desk.roster, desk.activity, 0, View.HOME, False, True)
     assert held.grid == ((OFF,) * 8, (RED,) * 8, *((OFF,) * 8,) * 6)
     assert held.side == before.side
     assert held.top == (*before.top[:6], RED, OFF)
-    both = render(desk.roster, desk.activity, 0, View.LIVE, True, True)
+    both = render(desk.roster, desk.activity, 0, View.HOME, True, True)
     assert both.grid == desk.frame(pin_held=True).grid

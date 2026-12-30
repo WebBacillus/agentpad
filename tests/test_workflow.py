@@ -71,8 +71,8 @@ def test_empty_rows_and_reserved_buttons_do_nothing(desk):
     assert desk.controller.frame() == before
 
 
-def test_view_buttons_start_in_live(desk):
-    assert desk.controller.view is View.LIVE
+def test_view_buttons_start_at_home(desk):
+    assert desk.controller.view is View.HOME
     for index, view in enumerate(View):
         desk.tap('top', index)
         assert desk.controller.view is view

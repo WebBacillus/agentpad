@@ -17,15 +17,15 @@ A standalone daemon observing Hermes externally would simplify installation but 
 ## Controls
 
 ```text
-Top:   Live   History   Limits    Prev   Next   Pin   Remove   Tasks
+Top:   Home   History   Limits    Prev   Next   Pin   Remove   Tasks
 Rows:  [ eight view indicators per conversation ]  (status / open)
 ```
 
-Top buttons numbered from left. Live is the default. Keep the page and row stable across views. Light the selected view and available page directions. Blink a direction when a conversation on that side needs input or has failed. Never switch pages automatically. Holding Pin shows pinned rows on the grid; tap a side button while holding it to toggle the pin without opening. Holding Remove shows removable rows in red; tap a side button while holding it to clear that row, pinned or not. It ignores connected chats that are working or waiting, never changes the chat itself, and the chat returns when shown or on its next turn. Pin wins if both are held (user decision, 2026-12-30). Empty rows do nothing. Grid pads are indicators only for this release.
+Top buttons numbered from left. Home is the default. Keep the page and row stable across views. Light the selected view and available page directions. Blink a direction when a conversation on that side needs input or has failed. Never switch pages automatically. Holding Pin shows pinned rows on the grid; tap a side button while holding it to toggle the pin without opening. Holding Remove shows removable rows in red; tap a side button while holding it to clear that row, pinned or not. It ignores connected chats that are working or waiting, never changes the chat itself, and the chat returns when shown or on its next turn. Pin wins if both are held (user decision, 2026-12-30). Empty rows do nothing. Grid pads are indicators only for this release.
 
 Side LEDs, highest priority first: disconnected or unknown = dark, explicit failure = red, input or approval requested = flashing amber, working = flashing green, finished awaiting acknowledgment = yellow, acknowledged idle = dim green (user decision on the real device, 2026-12-30: its two greens look the same). Clear all stale activity on disconnect. Never infer a conversation failure from an individual failed tool call.
 
-- **Live:** columns show generation, read, write, terminal, web, subagents, attention, and error. Only light observed activity. Use active call IDs for concurrent tools. Clear transient lights when the turn ends. Unknown tools still count in history.
+- **Home:** a dark grid, until the user decides what it is for. It replaced Live, which showed each chat's current activity in columns; the side lights were enough. An 8x8 Miku face was tried and dropped as too rough (user decisions, 2026-12-30).
 - **History:** most recent eight completed tool calls, newest on right, confirmed success bright green, failure red, explicitly cancelled amber. A call that finished without reporting an outcome is yellow: finished, no error reported (user decision, 2026-12-30; first dim green, changed because the device's two greens look the same). History is for this connection only, not reconstructed from transcripts.
 - **Limits:** account limits, not chats; see [the Limits view design](2026-12-30-limits-view-design.md). It replaced Context, which showed how full each chat was (user decision, 2026-12-30).
 

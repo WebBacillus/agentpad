@@ -30,7 +30,7 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 
 | Button | Action |
 |---|---|
-| Top 1, 2, 3 | Live, History, Limits |
+| Top 1, 2, 3 | Home, History, Limits |
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
 | Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
@@ -53,7 +53,7 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 | Green | Idle and seen |
 | Dark | Empty or disconnected |
 
-- **Live**, left to right: generating, reading, writing, terminal, web, subagents, needs attention, error.
+- **Home**: the squares are dark for now. The side and top buttons work as usual.
 - **History**: the last eight tool calls, newest on the right. Green worked, red failed, amber was cancelled, yellow finished without saying which.
 - **Limits**: how much of your Claude and Codex accounts is left. The rows are limits here, not chats; the side buttons still show and open chats.
 

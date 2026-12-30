@@ -1,7 +1,7 @@
-"""Tool calls per chat, exactly as adapters reported them.
+"""Finished tool calls per chat, exactly as adapters reported them.
 
-Nothing here survives the connection that reported it. Several windows can
-report the same chat, so calls are kept per connection and counted once.
+Nothing here outlives the last connection that reported the chat. Several
+windows can report the same call; it counts once.
 """
 from collections import deque
 from dataclasses import dataclass, field
@@ -11,25 +11,10 @@ from .protocol import Event, SessionKey
 HISTORY = 8
 REMEMBERED = 64  # finished call ids kept to recognize a second window's report
 
-KINDS = {
-    'read': ('read_file', 'search_files', 'session_search', 'skill_view', 'skills_list', 'vision_analyze',
-             'video_analyze', 'read_terminal', 'read_window_below'),
-    'write': ('write_file', 'patch', 'skill_manage', 'memory'),
-    'terminal': ('terminal', 'execute_code', 'process_manage'),
-    'web': ('web_search', 'web_extract', 'drive_preview'),
-    'subagents': ('delegate_task',),
-}
-_KIND_OF = {name: kind for kind, names in KINDS.items() for name in names}
-_WEB_PREFIXES = ('browser_', 'mcp__playwright__')
-
-
-def kind_of(tool: str) -> str | None:
-    return _KIND_OF.get(tool) or ('web' if tool.startswith(_WEB_PREFIXES) else None)
-
 
 @dataclass(slots=True)
 class _Chat:
-    calls: dict[int, dict[str, str]] = field(default_factory=dict)  # connection -> running id -> tool
+    connections: set[int] = field(default_factory=set)
     done: dict[str, int] = field(default_factory=dict)  # finished id -> connection that reported it
     history: deque[str] = field(default_factory=lambda: deque(maxlen=HISTORY))
 
@@ -37,11 +22,6 @@ class _Chat:
 class Activity:
     def __init__(self):
         self._chats: dict[SessionKey, _Chat] = {}
-
-    def running(self, key: SessionKey) -> list[str]:
-        """Names of the tools running now."""
-        chat = self._chats.get(key)
-        return [name for calls in chat.calls.values() for name in calls.values()] if chat else []
 
     def history(self, key: SessionKey) -> list[str]:
         """Outcomes of up to eight finished calls, newest last."""
@@ -57,28 +37,18 @@ class Activity:
             keys = {event.key_for(row['storedId']) for row in data['sessions']}
             self._keep_only(connection, keys)
             for key in keys:
-                chat = self._chats.setdefault(key, _Chat())
-                chat.calls[connection] = {}  # calls may have ended unseen
+                self._chats.setdefault(key, _Chat()).connections.add(connection)
             return
         if event.key is None:
             return
         chat = self._chats.setdefault(event.key, _Chat())
-        calls = chat.calls.setdefault(connection, {})
-        match event.type:
-            case 'message.start' | 'message.complete':
-                calls.clear()
-            case 'working' if not data['busy']:
-                calls.clear()
-            case 'tool.start':
-                if chat.done.get(data['toolId'], connection) == connection:
-                    chat.done.pop(data['toolId'], None)  # some models reuse ids
-                    calls[data['toolId']] = data['name']
-            case 'tool.complete':
-                self._finish(chat, connection, data['toolId'], data['outcome'])
+        chat.connections.add(connection)
+        if event.type == 'tool.start' and chat.done.get(data['toolId']) == connection:
+            del chat.done[data['toolId']]  # some models reuse ids
+        elif event.type == 'tool.complete':
+            self._finish(chat, connection, data['toolId'], data['outcome'])
 
     def _finish(self, chat, connection, tool_id, outcome):
-        for calls in chat.calls.values():
-            calls.pop(tool_id, None)
         if tool_id in chat.done:
             return
         chat.done[tool_id] = connection
@@ -88,8 +58,8 @@ class Activity:
 
     def _keep_only(self, connection, keys):
         for key, chat in list(self._chats.items()):
-            if key in keys or connection not in chat.calls:
+            if key in keys or connection not in chat.connections:
                 continue
-            del chat.calls[connection]
-            if not chat.calls:
+            chat.connections.remove(connection)
+            if not chat.connections:
                 del self._chats[key]

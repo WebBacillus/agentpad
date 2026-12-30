@@ -3,7 +3,7 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from .activity import Activity, kind_of
+from .activity import Activity
 from .limits import Reading
 from .roster import ROWS, Roster, Row, Status
 
@@ -11,7 +11,7 @@ COLUMNS = 8
 
 
 class View(Enum):
-    LIVE = 0
+    HOME = 0  # nothing yet; the user will decide what goes here
     HISTORY = 1
     LIMITS = 2
 
@@ -37,7 +37,7 @@ def flashing(light: Light) -> Light:
 class Frame:
     grid: tuple[tuple[Light, ...], ...]
     side: tuple[Light, ...]
-    top: tuple[Light, ...]  # Live, History, Limits, Prev, Next, Pin, Remove, Tasks
+    top: tuple[Light, ...]  # Home, History, Limits, Prev, Next, Pin, Remove, Tasks
 
 
 SIDE = {
@@ -51,17 +51,6 @@ SIDE = {
 }
 OUTCOME = {'success': GREEN, 'failure': RED, 'cancelled': AMBER, 'unknown': YELLOW}
 DARK_ROW = (OFF,) * COLUMNS
-
-
-def _live(row: Row, activity: Activity):
-    running = activity.running(row.key)
-    kinds = {kind_of(name) for name in running}
-    return (
-        GREEN if row.status is Status.WORKING and not running else OFF,
-        *(GREEN if kind in kinds else OFF for kind in ('read', 'write', 'terminal', 'web', 'subagents')),
-        flashing(AMBER) if row.status is Status.WAITING else OFF,
-        RED if row.status is Status.FAILED else OFF,
-    )
 
 
 def _history(row: Row, activity: Activity):
@@ -86,9 +75,6 @@ def _limits(readings: tuple[Reading | None, ...]):
         yield _bar(YELLOW, reading.squares)
 
 
-_DRAW = {View.LIVE: _live, View.HISTORY: _history}
-
-
 def _direction(roster: Roster, pages: range) -> Light:
     if not pages:
         return OFF
@@ -108,8 +94,10 @@ def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: 
         grid = tuple((RED,) * COLUMNS if row and row.removable else DARK_ROW for row in rows)
     elif view is View.LIMITS:
         grid = tuple(_limits(limits))
+    elif view is View.HISTORY:
+        grid = tuple(_history(row, activity) if row else DARK_ROW for row in rows)
     else:
-        grid = tuple(_DRAW[view](row, activity) if row else DARK_ROW for row in rows)
+        grid = (DARK_ROW,) * ROWS
     top = (
         *(GREEN if view is choice else OFF for choice in View),
         _direction(roster, range(page)),

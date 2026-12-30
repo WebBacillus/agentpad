@@ -22,7 +22,7 @@ class Controller:
                  tasks: Tasks | None = None):
         self.roster, self.activity, self.limits = Roster(pins), Activity(), Limits()
         self.tasks = tasks or Tasks()
-        self.view, self.page = View.LIVE, 0
+        self.view, self.page = View.HOME, 0
         self.pin_held = self.remove_held = False
         self._show = show
         self._down: set[tuple[str, int]] = set()
