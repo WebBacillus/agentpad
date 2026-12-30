@@ -52,7 +52,7 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 - A chat appears once you have selected it in a Hermes window since that window loaded. Pinned chats are the exception.
 - Each Hermes window reports chats from one profile: the one in use when the plugin loaded there.
 - History starts empty when AgentPad starts, and again when Hermes reconnects.
-- After Hermes restarts, an unpinned chat that was working or unseen keeps a dark row until you select it. Pinning and unpinning that row clears it.
+- After Hermes restarts, rows stay dark until you open their chats. Their side buttons still work while AgentPad keeps running, as long as Hermes still lists the chat. Pinning and unpinning a dark row clears it.
 - Not verified: restoring a minimized window, a live approval alert, and paging on the physical device. Automated tests cover the last two.
 
 ## Remove

@@ -77,10 +77,10 @@ def _remove_pairing(path: Path, pairing: dict):
 
 async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Queue[SessionKey]', *,
                 pairing_path: Path = PAIRING, foreground: Callable[[str], bool] | None = None,
-                pinned: Callable[[SessionKey], bool] = lambda key: False, auth_timeout: float = 2) -> None:
+                listed: Callable[[SessionKey], bool] = lambda key: False, auth_timeout: float = 2) -> None:
     """Run until cancelled. `foreground` is blocking and runs in a thread.
 
-    Only chats a window reported can be opened, plus those `pinned` accepts.
+    Only chats a window reported can be opened, plus those `listed` accepts.
     """
     pairing: dict = {}
     shown: dict[SessionKey, list[_Connection]] = {}  # most recently shown last
@@ -185,10 +185,10 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
             if visited:
                 windows = shown[key]
             else:
-                windows = [c for c in ready if c.owner == key[:2]] if pinned(key) else []
+                windows = [c for c in ready if c.owner == key[:2]] if listed(key) else []
             if windows:
                 target = windows[-1]
-                await target.send('open', epoch=target.epoch, storedId=key[2], pinned=not visited)
+                await target.send('open', epoch=target.epoch, storedId=key[2], unvisited=not visited)
 
     async with listen(handle, '127.0.0.1', 0, origins=[ORIGIN], max_size=2**17, compression=None,
                       logger=_wire_log) as server:

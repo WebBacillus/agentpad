@@ -86,13 +86,13 @@ class Roster:
         return Row(session.key, session.status, session.pinned) if session else None
 
     def target(self, page: int, row: int) -> SessionKey | None:
-        """The chat a side button may open. The adapter re-checks unvisited pins."""
+        """The chat a side button may open. The adapter re-checks unvisited ones."""
         session = self._at(page, row)
-        return session.key if session and (session.links or session.pinned) else None
+        return session.key if session else None
 
-    def is_pinned(self, key: SessionKey) -> bool:
-        session = self._sessions.get(key)
-        return session is not None and session.pinned
+    def has(self, key: SessionKey) -> bool:
+        """Whether the chat has a row."""
+        return key in self._sessions
 
     def toggle_pin(self, page: int, row: int) -> None:
         """Raises OSError, changing nothing, when the pin cannot be saved.

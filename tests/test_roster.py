@@ -213,13 +213,13 @@ def test_second_window_reporting_the_same_end_does_not_alert_again():
 
 # --- losing the connection --------------------------------------------------
 
-def test_lost_chat_goes_dark_in_place_and_cannot_be_opened():
+def test_lost_chat_goes_dark_in_place_and_can_be_asked_for():
     desk = Desk()
     desk.start('a')
     desk.send('waiting', 'a', waiting=True)
     desk.drop()
     assert desk.status('a') is Status.OFFLINE
-    assert desk.roster.target(0, 0) is None
+    assert desk.roster.target(0, 0) == key('a')
     assert desk.names()[0] == 'a'
 
 
@@ -337,5 +337,5 @@ def test_pinned_chat_can_be_opened_before_hermes_knows_it_again(store):
     again = Desk(PinStore(store.path))
     assert again.status('a') is Status.OFFLINE
     assert again.roster.target(0, 0) == key('a')
-    assert again.roster.is_pinned(key('a'))
-    assert not again.roster.is_pinned(key('b'))
+    assert again.roster.has(key('a'))
+    assert not again.roster.has(key('b'))

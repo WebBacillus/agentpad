@@ -174,7 +174,7 @@ export function createAdapter(host, emit, doc = document) {
         send(event.type, stored, {toolId:p.tool_id, outcome:outcome(p.result)})
     }
   }))
-  // openSession routes to any id it is given, so ask Hermes about a pin this
+  // openSession routes to any id it is given, so ask Hermes about a chat this
   // window has not visited. Deleted, archived or unverifiable means no.
   async function exists(storedId) {
     // Neither read is complete: one stops at the newest 500 chats, the other
@@ -203,10 +203,10 @@ export function createAdapter(host, emit, doc = document) {
       const focused = current() ? state.focusedStoredSessionId.get() : null
       return {sessions, focused:sessions.some(s => s.storedId === focused) ? focused : null, visible:visible()}
     },
-    async open(storedId, foreground, pinned = false) {
+    async open(storedId, foreground, unvisited = false) {
       sync()
       if (!connected()) return false
-      if (![...ids.values()].includes(storedId) && !(pinned && await exists(storedId))) return false
+      if (![...ids.values()].includes(storedId) && !(unvisited && await exists(storedId))) return false
       await host.openSession(storedId, {profile})
       const selected = () => current() && state.focusedStoredSessionId.get() === storedId
       for (let i = 0; i < 50 && !selected(); i++) await new Promise(resolve => setTimeout(resolve, 20))
@@ -280,7 +280,7 @@ export function createBridge({profile, readPairing, snapshot, open, Socket = Web
         trusted = true
         begin(message.epoch)
       } else if (message.type === 'resync') begin(message.epoch)
-      else if (message.type === 'open' && message.epoch === epoch) open(message.storedId, message.pinned === true)
+      else if (message.type === 'open' && message.epoch === epoch) open(message.storedId, message.unvisited === true)
       else if (message.type === 'foreground.result') {
         waiting.get(message.token)?.(message.ok === true)
         waiting.delete(message.token)
@@ -317,8 +317,8 @@ export default {
         const file = await ctx.files.readText('data', 'pairing.json')
         return file.ok ? JSON.parse(file.text) : null
       },
-      async open(storedId, pinned) {
-        try { await adapter.open(storedId, bridge.foreground, pinned) }
+      async open(storedId, unvisited) {
+        try { await adapter.open(storedId, bridge.foreground, unvisited) }
         catch { console.debug('AgentPad could not open the chat') }
       }
     })

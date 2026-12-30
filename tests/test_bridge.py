@@ -93,10 +93,10 @@ class Core:
 
 
 @asynccontextmanager
-async def running(tmp_path, pinned=lambda key: False):
+async def running(tmp_path, listed=lambda key: False):
     core = Core(tmp_path / 'data' / 'pairing.json')
     task = asyncio.create_task(serve(core.events.append, core.opens, pairing_path=core.path,
-                                     foreground=core.foreground, pinned=pinned, auth_timeout=0.2))
+                                     foreground=core.foreground, listed=listed, auth_timeout=0.2))
     try:
         await core.until(lambda: core.path.exists() or task.done())
         yield core
@@ -286,35 +286,35 @@ def test_secrets_never_reach_server_logs(tmp_path, caplog):
     assert len(secrets) == 2 and not any(s[:8] in caplog.text for s in secrets)
 
 
-PINNED = {'pinned': lambda key: key == B}
+LISTED = {'listed': lambda key: key == B}
 
 
-def test_unvisited_pin_opens_in_the_window_used_last(tmp_path):
+def test_unvisited_row_opens_in_the_window_used_last(tmp_path):
     async def body(core):
         async with paired(core, 'a') as first, paired(core, 'c') as second:
             await second.send(message('focus', 2, second.epoch, 'c', visible=True))
             await core.until(lambda: len(core.events) == 3)
             core.opens.put_nowait(B)
-            assert await second.recv() == {'v': 1, 'type': 'open', 'epoch': second.epoch, 'storedId': 'b', 'pinned': True}
+            assert await second.recv() == {'v': 1, 'type': 'open', 'epoch': second.epoch, 'storedId': 'b', 'unvisited': True}
             core.opens.put_nowait(('hermes', 'default', 'ghost'))
             await first.silent()
             core.opens.put_nowait(A)
-            assert (await first.recv())['pinned'] is False
-    run(tmp_path, body, **PINNED)
+            assert (await first.recv())['unvisited'] is False
+    run(tmp_path, body, **LISTED)
 
 
-def test_unvisited_pin_waits_for_a_matching_synchronized_window(tmp_path):
+def test_unvisited_row_waits_for_a_matching_synchronized_window(tmp_path):
     async def body(core):
         async with paired(core, 'a') as client:
             await client.send(message('message.start', 9, client.epoch))
             assert (await client.recv())['type'] == 'resync'
             core.opens.put_nowait(B)
             await client.silent()
-    run(tmp_path, body, **PINNED)
+    run(tmp_path, body, **LISTED)
 
     async def other_profile(core):
         async with paired(core, 'a') as client:
             await core.until(lambda: core.events)
             core.opens.put_nowait(('hermes', 'work', 'b'))
             await client.silent()
-    run(tmp_path, other_profile, pinned=lambda key: True)
+    run(tmp_path, other_profile, listed=lambda key: True)

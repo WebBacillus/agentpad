@@ -230,7 +230,7 @@ test('leaving a chat for an empty screen says it is no longer being watched', as
   assert.equal(focus().length,count)
 })
 
-test('an unvisited pinned chat opens only when Hermes still lists it', async () => {
+test('an unvisited chat opens only when Hermes still lists it', async () => {
   const f = fixture()
   f.doc.visibilityState = 'visible'
   f.doc.hasFocus = () => true
@@ -245,7 +245,7 @@ test('an unvisited pinned chat opens only when Hermes still lists it', async () 
   assert.ok(!JSON.stringify(f.events).includes('private'))
 })
 
-test('a pinned chat that cannot be checked is not opened', async () => {
+test('an unvisited chat that cannot be checked is not opened', async () => {
   const f = fixture()
   f.host.request = async () => { throw new Error('offline') }
   f.host.listPersistedSessions = f.host.request

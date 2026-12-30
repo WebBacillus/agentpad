@@ -275,5 +275,22 @@ def test_restored_pin_opens_before_hermes_mentions_it(tmp_path):
                 await core.until(lambda: device.light('9008') == 0x1C)
                 device.press('90287f902800')
                 request = await client.recv()
-                assert (request['storedId'], request['pinned']) == ('pinned', True)
+                assert (request['storedId'], request['unvisited']) == ('pinned', True)
+    asyncio.run(main())
+
+
+def test_unpinned_row_reopens_after_hermes_restarts(tmp_path):
+    async def main():
+        async with desk_running(tmp_path) as (core, device):
+            async with paired(core, 'a', focused='a') as client:
+                await client.send(message('message.start', 2, client.epoch))
+                await core.until(lambda: device.light('9008') == 0x38)
+            await core.until(lambda: device.light('9008') == 0x0C)
+            async with paired(core, 'b', focused='b') as client:
+                await core.until(lambda: device.light('9018') == 0x1C)
+                device.press('90087f900800')
+                request = await client.recv()
+                assert (request['storedId'], request['unvisited']) == ('a', True)
+                device.press('90287f902800')  # an empty row still does nothing
+                await client.silent()
     asyncio.run(main())

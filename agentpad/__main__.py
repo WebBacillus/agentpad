@@ -116,7 +116,7 @@ async def run(*, open_device: Callable[[], int | None] = open_launchpad, pins: P
 
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(serve(on_event, opens, pairing_path=pairing_path, foreground=foreground,
-                                pinned=controller.roster.is_pinned))
+                                listed=controller.roster.has))
         tasks.create_task(_drive(controller, changed, open_device, retry))
 
 
