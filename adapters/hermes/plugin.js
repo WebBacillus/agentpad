@@ -1,4 +1,4 @@
-import {host, PALETTE_AREA} from '@hermes/plugin-sdk'
+import {host} from '@hermes/plugin-sdk'
 
 function outcome(result) {
   if (typeof result === 'string') {
@@ -10,6 +10,8 @@ function outcome(result) {
   if (result?.success === true || result?.ok === true) return 'success'
   return 'unknown'
 }
+
+const TURN_OUTCOMES = {complete:'success', error:'failure', interrupted:'cancelled'}
 
 export function createAdapter(host, emit, doc = document) {
   const {state} = host
@@ -29,9 +31,9 @@ export function createAdapter(host, emit, doc = document) {
     const stored = state.focusedStoredSessionId.get()
     if (!runtime || !stored) return
     for (const [key, value] of ids) {
-      if (value === stored && key !== runtime) ids.delete(key)
+      if (value === stored) ids.delete(key)
     }
-    ids.set(runtime, stored)
+    ids.set(runtime, stored) // most recently focused last
     send('focus', stored, {visible:visible()})
     updateBusy()
   }
@@ -42,12 +44,44 @@ export function createAdapter(host, emit, doc = document) {
     emit({type, profile, storedId, ...fields})
   }
   const busy = new Map()
+  const usages = new Map()
+  const prompts = new Map() // stored id -> ids of prompts the user has not answered
+  const tools = new Map() // stored id -> ids of running tool calls
+  function setPrompt(stored, id, open) {
+    const pending = prompts.get(stored) ?? new Set()
+    const before = pending.size > 0
+    if (open) pending.add(id)
+    else pending.delete(id)
+    prompts.set(stored, pending)
+    if (pending.size > 0 !== before) send('waiting', stored, {waiting:pending.size > 0})
+  }
+  function endTurn(stored) {
+    tools.delete(stored)
+    for (const id of [...prompts.get(stored) ?? []]) setPrompt(stored, id, false)
+  }
+  // A local gateway delivers approvals as requests plugins cannot hear. This
+  // read is what Desktop itself uses to restore them. Only the count is kept.
+  async function pollApprovals() {
+    if (!current()) return
+    for (const [runtime, stored] of ids) {
+      if (!tools.get(stored)?.size) continue
+      try {
+        const {approvals} = await host.request('approval.pending', {session_id:runtime})
+        if (!disposed && ids.get(runtime) === stored && tools.get(stored)?.size) {
+          setPrompt(stored, 'approval', approvals.length > 0)
+        }
+      } catch { /* unknown stays as it was; the end of the turn clears it */ }
+    }
+  }
+  const poll = setInterval(pollApprovals, 2000)
+  cleanup.push(() => clearInterval(poll))
   function updateBusy() {
     if (!current()) return
     const statuses = state.busyBySession.get()
     for (const [runtime, stored] of ids) {
       const value = statuses[runtime] === true
       if (busy.get(stored) !== value) {
+        if (busy.get(stored)) endTurn(stored)
         busy.set(stored, value)
         send('working', stored, {busy:value})
       }
@@ -59,8 +93,9 @@ export function createAdapter(host, emit, doc = document) {
     const sample = state.focusedUsage.get()
     const used = sample?.context_used, max = sample?.context_max
     if (!sample?.context_estimated && Number.isFinite(used) && used >= 0 && Number.isFinite(max) && max > 0) {
-      send('usage', stored, {used, max})
-    } else send('usage', stored, {used:null, max:null})
+      usages.set(stored, {used, max})
+    } else usages.set(stored, {used:null, max:null})
+    send('usage', stored, usages.get(stored))
   }
   for (const [target, type] of [[doc,'visibilitychange'], [doc.defaultView,'focus'], [doc.defaultView,'blur']]) {
     if (!target) continue
@@ -70,24 +105,58 @@ export function createAdapter(host, emit, doc = document) {
   cleanup.push(state.focusedUsage.listen(usage))
   cleanup.push(state.busyBySession.listen(updateBusy))
   cleanup.push(state.gateway.listen(() => {
-    ids.clear()
-    busy.clear()
+    for (const known of [ids, busy, usages, prompts, tools]) known.clear()
     sync()
   }))
   cleanup.push(host.onEvent('*', event => {
     const stored = ids.get(event.session_id)
     if (!stored || !current() || event.replayed) return
     if (event.profile && event.profile !== profile) return
-    if (['approval.request','approval.settled','clarify.request','clarify.settled','message.start','message.complete'].includes(event.type)) {
-      send(event.type, stored)
-    }
     const p = event.payload ?? {}
-    if (event.type === 'tool.complete') send(event.type, stored, {toolId:p.tool_id, outcome:outcome(p.result)})
-    if (event.type === 'tool.start') send(event.type, stored, {toolId:p.tool_id, name:p.name})
+    const promptId = 'prompt:' + (p.prompt_id ?? p.request_id ?? '')
+    switch (event.type) {
+      case 'approval.request':
+      case 'clarify.request':
+        setPrompt(stored, promptId, true)
+        break
+      case 'approval.settled':
+      case 'clarify.settled':
+        setPrompt(stored, promptId, false)
+        break
+      case 'message.start':
+        endTurn(stored)
+        send(event.type, stored)
+        break
+      case 'message.complete':
+        endTurn(stored)
+        send(event.type, stored, {outcome:TURN_OUTCOMES[p.status] ?? 'unknown'})
+        break
+      case 'tool.start':
+        if (!p.tool_id || !p.name) break
+        tools.set(stored, (tools.get(stored) ?? new Set()).add(p.tool_id))
+        send(event.type, stored, {toolId:p.tool_id, name:p.name})
+        if (p.name === 'clarify') setPrompt(stored, 'tool:' + p.tool_id, true)
+        break
+      case 'tool.complete':
+        if (!p.tool_id) break
+        tools.get(stored)?.delete(p.tool_id)
+        setPrompt(stored, 'tool:' + p.tool_id, false)
+        if (!tools.get(stored)?.size) setPrompt(stored, 'approval', false)
+        send(event.type, stored, {toolId:p.tool_id, outcome:outcome(p.result)})
+    }
   }))
   sync()
   usage()
   return {
+    snapshot() {
+      sync()
+      const sessions = [...ids.values()].slice(-256).map(storedId => ({
+        storedId, busy:busy.get(storedId) ?? false, waiting:(prompts.get(storedId)?.size ?? 0) > 0,
+        ...usages.get(storedId) ?? {used:null, max:null}
+      }))
+      const focused = current() ? state.focusedStoredSessionId.get() : null
+      return {sessions, focused:sessions.some(s => s.storedId === focused) ? focused : null, visible:visible()}
+    },
     async open(storedId, foreground) {
       sync()
       if (!current() || ![...ids.values()].includes(storedId)) return false
@@ -121,33 +190,92 @@ export function createAdapter(host, emit, doc = document) {
   }
 }
 
-// Local capability probe. Only a deliberate palette command initiates navigation.
+// Client half of agentpad/bridge.py. Nothing is sent until the core proves it
+// wrote the pairing file, and every update is numbered so a loss is noticed.
+export function createBridge({profile, readPairing, snapshot, open, Socket = WebSocket, retry = 3000}) {
+  const waiting = new Map() // window token -> resolve
+  let ws, timer, epoch = null, seq = 0, disposed = false
+
+  function post(type, fields) {
+    if (!epoch) return false
+    ws.send(JSON.stringify({v:1, epoch, seq:++seq, adapter:'hermes', profile, type, ...fields}))
+    return true
+  }
+  function begin(next) {
+    epoch = null // updates raised while collecting are already in the snapshot
+    const state = snapshot()
+    epoch = next
+    seq = 0
+    post('snapshot', state)
+  }
+  function lost() {
+    epoch = null
+    for (const resolve of waiting.values()) resolve(false)
+    waiting.clear()
+    if (!disposed) timer = setTimeout(connect, retry)
+  }
+  async function connect() {
+    let pairing
+    try { pairing = await readPairing() } catch { pairing = null }
+    if (disposed) return
+    if (!Number.isInteger(pairing?.port) || !pairing.token || !pairing.proof) return lost()
+    const socket = ws = new Socket('ws://127.0.0.1:' + pairing.port)
+    let trusted = false
+    socket.onopen = () => socket.send(JSON.stringify({v:1, type:'auth', token:pairing.token}))
+    socket.onclose = lost
+    socket.onmessage = ({data}) => {
+      if (disposed) return
+      let message
+      try { message = JSON.parse(data) } catch { return socket.close() }
+      if (!trusted) {
+        if (message?.type !== 'welcome' || message.proof !== pairing.proof) return socket.close()
+        trusted = true
+        begin(message.epoch)
+      } else if (message.type === 'resync') begin(message.epoch)
+      else if (message.type === 'open' && message.epoch === epoch) open(message.storedId)
+      else if (message.type === 'foreground.result') {
+        waiting.get(message.token)?.(message.ok === true)
+        waiting.delete(message.token)
+      }
+    }
+  }
+  connect()
+  return {
+    send({type, profile:_, ...fields}) { post(type, fields) },
+    foreground(token) {
+      return new Promise(resolve => {
+        if (post('foreground', {token})) waiting.set(token, resolve)
+        else resolve(false)
+      })
+    },
+    restart() { ws?.close() },
+    dispose() {
+      disposed = true
+      clearTimeout(timer)
+      ws?.close()
+    }
+  }
+}
+
 export default {
-  id:'agentpad', name:'AgentPad diagnostic',
+  id:'agentpad', name:'AgentPad',
   register(ctx) {
-    const labels = new Map()
-    let previous, selected, timer
-    const adapter = createAdapter(host, event => {
-      const {storedId, profile, toolId, name, ...metadata} = event
-      if (!labels.has(storedId)) labels.set(storedId, labels.size + 1)
-      if (event.type === 'focus' && selected !== storedId) {
-        previous = selected
-        selected = storedId
+    let bridge
+    const adapter = createAdapter(host, event => bridge?.send(event))
+    bridge = createBridge({
+      profile:host.state.profile.get(),
+      snapshot:adapter.snapshot,
+      async readPairing() {
+        const file = await ctx.files.readText('data', 'pairing.json')
+        return file.ok ? JSON.parse(file.text) : null
+      },
+      async open(storedId) {
+        try { await adapter.open(storedId, bridge.foreground) }
+        catch { console.debug('AgentPad could not open the chat') }
       }
-      console.debug('AgentPad', labels.get(storedId), metadata)
     })
-    ctx.register({id:'probe',area:PALETTE_AREA,data:{
-      id:'agentpad.probe', label:'AgentPad: open previous chat in 5 seconds',
-      run() {
-        clearTimeout(timer)
-        const target = previous
-        if (!target) return host.notify({kind:'info',message:'Visit two saved chats first.'})
-        timer = setTimeout(async () => {
-          try { console.debug('AgentPad focus confirmed:', await adapter.open(target)) }
-          catch { console.debug('AgentPad navigation failed') }
-        }, 5000)
-      }
-    }})
-    ctx.onDispose(() => {clearTimeout(timer); adapter.dispose()})
+    // Runtime ids do not survive a gateway reconnect, so start a new epoch.
+    const unsubscribe = host.state.gateway.listen(() => bridge.restart())
+    ctx.onDispose(() => {unsubscribe(); bridge.dispose(); adapter.dispose()})
   }
 }

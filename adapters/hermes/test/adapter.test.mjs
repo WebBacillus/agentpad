@@ -1,4 +1,4 @@
-import {test} from 'node:test'
+import {afterEach, test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 const hooks = registerHooks({resolve(spec,context,next) {
@@ -8,6 +8,9 @@ const hooks = registerHooks({resolve(spec,context,next) {
 const {createAdapter,default:plugin} = await import('../plugin.js')
 hooks.deregister()
 
+const live = []
+afterEach(() => { for (const adapter of live.splice(0)) adapter.dispose() })
+
 function fixture() {
   const values = { focusedSessionId:'r', focusedStoredSessionId:'a', focusedSessionProfile:'default',
     profile:'default', busyBySession:{}, focusedUsage:null, gateway:'open' }
@@ -15,11 +18,14 @@ function fixture() {
   const state = Object.fromEntries(Object.keys(values).map(k => [k, {
     get: () => values[k], listen: fn => { listeners.set(k, fn); return () => listeners.delete(k) }
   }]))
-  const host = {state, openSession: async id => {opened.push(id)},
+  const requests = []
+  const host = {state, pending:[], request: async (method,params) => {requests.push([method,params]); return {approvals:host.pending}},
+    openSession: async id => {opened.push(id)},
     onEvent: (key, fn) => {listeners.set(key,fn); return () => listeners.delete(key)}}
   const doc = Object.assign(new EventTarget(), {visibilityState:'hidden',hasFocus:()=>false})
   const adapter = createAdapter(host, e => events.push(e), doc)
-  return {adapter, events, opened, listeners, doc, values,
+  live.push(adapter)
+  return {adapter, events, opened, listeners, doc, values, host, requests,
     async set(k,v){values[k]=v; listeners.get(k)?.(v); await Promise.resolve()}}
 }
 
@@ -73,12 +79,12 @@ test('focus, measured usage and pending prompts carry metadata only', async () =
   await set('focusedUsage',{context_used:400,context_max:800,total:999})
   assert.deepEqual(events.at(-1),{profile:'default',storedId:'a',type:'usage',used:400,max:800})
   listeners.get('*')({type:'approval.request',session_id:'r',payload:{command:'private'}})
-  assert.equal(events.at(-1).type,'approval.request')
+  assert.deepEqual(events.at(-1),{type:'waiting',profile:'default',storedId:'a',waiting:true})
   assert.equal(events.find(e=>e.type==='focus').visible,false)
   assert.ok(!JSON.stringify(events).includes('private'))
 })
 
-test('Desktop exposes a disposable diagnostic plugin', () => {
+test('Desktop exposes a disposable plugin', () => {
   assert.equal(plugin?.id,'agentpad')
   assert.equal(typeof plugin.register,'function')
 })
@@ -113,4 +119,89 @@ test('failed focus cannot overwrite a new title or acknowledge the chat', async 
   doc.title = 'Original'
   assert.equal(await adapter.open('a', async () => {doc.title='New'; return false}),false)
   assert.equal(doc.title,'New')
+})
+
+const fire = (f, type, payload = {}) => f.listeners.get('*')({type, session_id:'r', payload})
+const waits = f => f.events.filter(e => e.type === 'waiting').map(e => e.waiting)
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('a running clarify tool waits for the user until it completes', () => {
+  const f = fixture()
+  fire(f,'tool.start',{tool_id:'q',name:'clarify'})
+  fire(f,'tool.start',{tool_id:'t',name:'terminal'})
+  fire(f,'tool.complete',{tool_id:'t',result:{exit_code:0}})
+  assert.deepEqual(waits(f),[true])
+  fire(f,'tool.complete',{tool_id:'q',result:{}})
+  assert.deepEqual(waits(f),[true,false])
+  f.adapter.dispose()
+})
+
+test('pending approvals are polled only while a tool runs and never leak the command', async t => {
+  t.mock.timers.enable({apis:['setInterval']})
+  const f = fixture()
+  f.host.pending = [{command:'private'}]
+  t.mock.timers.tick(5000)
+  assert.equal(f.requests.length,0)
+  fire(f,'tool.start',{tool_id:'t',name:'terminal'})
+  t.mock.timers.tick(2000)
+  await settle()
+  assert.deepEqual(f.requests,[['approval.pending',{session_id:'r'}]])
+  assert.deepEqual(waits(f),[true])
+  f.host.pending = []
+  t.mock.timers.tick(2000)
+  await settle()
+  assert.deepEqual(waits(f),[true,false])
+  assert.ok(!JSON.stringify(f.events).includes('private'))
+  f.adapter.dispose()
+  t.mock.timers.tick(5000)
+  assert.equal(f.requests.length,2)
+})
+
+test('an approval answer that arrives after the turn ended cannot relight the row', async t => {
+  t.mock.timers.enable({apis:['setInterval']})
+  const f = fixture()
+  f.host.pending = [{}]
+  fire(f,'tool.start',{tool_id:'t',name:'terminal'})
+  t.mock.timers.tick(2000)
+  fire(f,'message.complete',{status:'interrupted'})
+  await settle()
+  assert.deepEqual(waits(f),[])
+  f.adapter.dispose()
+})
+
+test('turn end reports its real status and clears a forgotten prompt', () => {
+  const f = fixture()
+  for (const status of ['complete','error','interrupted',undefined]) {
+    fire(f,'approval.request',{prompt_id:'p'})
+    fire(f,'message.complete',{status,text:'private'})
+  }
+  assert.deepEqual(f.events.filter(e=>e.type==='message.complete').map(e=>e.outcome),['success','failure','cancelled','unknown'])
+  assert.equal(waits(f).at(-1),false)
+  assert.ok(!JSON.stringify(f.events).includes('private'))
+  f.adapter.dispose()
+})
+
+test('one settled prompt does not hide another', () => {
+  const f = fixture()
+  fire(f,'approval.request',{prompt_id:'1'})
+  fire(f,'clarify.request',{prompt_id:'2'})
+  fire(f,'approval.settled',{prompt_id:'1'})
+  assert.deepEqual(waits(f),[true])
+  fire(f,'clarify.settled',{prompt_id:'2'})
+  assert.deepEqual(waits(f),[true,false])
+  f.adapter.dispose()
+})
+
+test('snapshot describes every mapped chat with its own state', async () => {
+  const f = fixture()
+  await f.set('focusedUsage',{context_used:400,context_max:800})
+  await f.set('busyBySession',{r:true})
+  fire(f,'approval.request',{prompt_id:'1'})
+  await f.set('focusedSessionId',null)
+  await f.set('focusedStoredSessionId','b')
+  await f.set('focusedSessionId','s')
+  assert.deepEqual(f.adapter.snapshot(),{focused:'b',visible:false,sessions:[
+    {storedId:'a',busy:true,waiting:true,used:400,max:800},
+    {storedId:'b',busy:false,waiting:false,used:null,max:null}]})
+  f.adapter.dispose()
 })

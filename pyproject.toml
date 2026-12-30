@@ -1,0 +1,19 @@
+[project]
+name = "agentpad"
+version = "0.1.0"
+description = "Launchpad Mini MK1 status board for local AI agent sessions"
+requires-python = ">=3.12"
+dependencies = ["websockets>=15,<17"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agentpad"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -6,7 +6,7 @@ Status: partial live verification, 2026-12-29. Hyprland foreground confirmed for
 
 On Hyprland 0.57.2 with Lua dispatch, `adapter.open(storedId, foreground)` can temporarily mark the selected window with a random UUID. The callback should send that token through an authenticated bridge to `agentpad.hyprland.focus_window` off the event loop. The token is a window selector, not authentication. The provider requires one mapped Hermes match, dispatches by validated address and verifies the active client. The plugin separately checks document focus, visibility and selected chat and restores the previous title unless replaced by the app. Without the callback it only checks SDK navigation.
 
-Live probes verified both same-process windows separately and restored the initial foreground window. A temporary current-chat probe also confirmed renderer focus after dispatch. The probes were removed. The palette command alone does not run Python; permanent transport is Task 2. Minimized windows, combined foreground and cross-chat navigation and other compositors remain unverified.
+Live probes verified both same-process windows separately and restored the initial foreground window. A temporary current-chat probe also confirmed renderer focus after dispatch. The probes were removed. the bridge below provides the transport. Minimized windows, combined foreground and cross-chat navigation and other compositors remain unverified.
 
 Two packaged Desktop windows independently connected to a temporary loopback WebSocket with origin `file://`. Both reported stored and runtime identities and measured usage. The working window emitted tool start and complete events while Brave was foreground. Tool results arrived as JSON strings; after adding decoding, controlled terminal exits 7 and 0 produced failure and success respectively. Only numeric flags and counters were transmitted. The diagnostic listener was stopped and the repository plugin restored.
 
@@ -14,6 +14,14 @@ Calling openSession for the current stored chat while unfocused resolved, but He
 
 The local Hermes checkout defines focus, profile, busy and usage atoms and openSession in `apps/desktop/src/sdk/index.ts`. `apps/shared/src/gateway-contract.generated.ts` declares `tool.complete.result` as unknown, not a universal success flag. Only explicit structured outcomes are classified. No transcript parsing. Canonical approval and clarification events are defined in `apps/shared/src/gateway-events.ts`; actual delivery requires testing.
 
-With approval, temporarily load `adapters/hermes/plugin.js` as `agentpad/plugin.js` in the active Desktop plugin directory. Observe only AgentPad debug entries; they use temporary numeric labels. Visit two saved chats in one local profile, leave one working and confirm labels stay distinct. Check measured usage, a successful tool, a failed tool and prompt events. Select the AgentPad palette action, then minimize Hermes within five seconds. Confirm which chat opens, whether the window rises and whether focus is acknowledged. Test loopback availability separately before adopting a transport. Remove the temporary copy after testing.
+## Bridge
 
-Not yet established: visibility of never-focused chats, behavior during runtime remapping, background usage coverage, delayed hydration, raising minimized windows, nonterminal tool coverage, prompts, authenticated transport or MK1 support. No IPC or automatic controls in this probe.
+Live check, 2026-12-30: three Hermes windows read the pairing file through `ctx.files`, authenticated and sent snapshots without any setup. A deliberate terminal exit 7 arrived as a failure for the right chat. After the core stopped, the pairing file was gone; after it restarted, all three windows reconnected in about two seconds.
+
+- The core writes `~/.config/Hermes/plugin-files/data/agentpad/pairing.json` (mode 600) with a new token and proof on every start and removes it on a clean stop. SIGTERM handling belongs to the Task 5 entry point; a leftover file only holds expired secrets.
+- Each window is its own connection. If two windows know a chat, an open goes to the one that showed it last.
+- `message.complete.status` gives a true turn outcome: complete, error or interrupted.
+- On a local gateway, approvals reach Desktop as server requests that plugins cannot hear. The adapter therefore polls the read only `approval.pending` RPC every two seconds while a tool is running and keeps only the count. A running `clarify` tool also counts as waiting. Both paths are covered by tests but not yet seen live.
+- Many tools report no explicit success flag. A successful `read_file` arrived as `unknown`, so History will leave it dark unless Task 4 chooses otherwise.
+
+Not yet established: opening a different chat and raising its window in one step through the bridge, minimized windows, live approval and clarify alerts, chats never focused in any window, delayed hydration and MK1 support.
