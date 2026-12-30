@@ -80,7 +80,7 @@ test('only explicit tool results determine outcomes; reconnect forgets mappings'
   await set('gateway','connecting')
   await set('focusedSessionId',null)
   await set('gateway','open')
-  assert.equal(await adapter.open('a'),false)
+  assert.deepEqual(adapter.snapshot().sessions,[])
 })
 
 test('focus, measured usage and pending prompts carry metadata only', async () => {
@@ -270,4 +270,80 @@ test('one unavailable list does not hide a chat the other one has', async () => 
   f.host.request = async () => { throw new Error('offline') }
   await f.adapter.open('local-new',undefined,true)
   assert.deepEqual(f.opened,['local-new'])
+})
+
+function watching(busy = true) {
+  const f = fixture()
+  f.doc.visibilityState = 'visible'
+  f.doc.hasFocus = () => true
+  f.doc.dispatchEvent(new Event('visibilitychange'))
+  f.values.busyBySession = {r:busy}
+  f.listeners.get('busyBySession')()
+  return f
+}
+
+test('a chat of another profile on screen neither freezes nor acknowledges ours', async () => {
+  const f = watching()
+  Object.assign(f.values,{focusedStoredSessionId:'x',focusedSessionId:'rx',profile:'finance',focusedUsage:{context_used:1,context_max:2}})
+  await f.set('focusedSessionProfile','finance')
+  f.listeners.get('focusedUsage')()
+  assert.deepEqual(f.events.at(-1),{type:'focus',profile:'default',storedId:'a',visible:false})
+  assert.deepEqual(f.adapter.snapshot(),{focused:null,visible:true,sessions:[{storedId:'a',busy:true,waiting:false,used:null,max:null}]})
+  fire(f,'message.complete',{status:'error'})
+  assert.equal(f.events.at(-1).outcome,'failure')
+  await f.set('busyBySession',{r:false})
+  assert.deepEqual(f.events.at(-1),{type:'working',profile:'default',storedId:'a',busy:false})
+  assert.ok(!f.events.some(e => e.storedId === 'x'))
+  f.host.openSession = async id => { f.opened.push(id); Object.assign(f.values,{focusedStoredSessionId:'a',focusedSessionId:'r',focusedSessionProfile:'default'}) }
+  assert.equal(await f.adapter.open('a'),true)
+  assert.deepEqual(f.opened,['a'])
+})
+
+test('the same chat id in another profile is a different chat', async () => {
+  const f = watching()
+  f.values.focusedSessionId = 'rx'
+  await f.set('focusedSessionProfile','finance')
+  assert.deepEqual(f.events.at(-1),{type:'focus',profile:'default',storedId:'a',visible:false})
+})
+
+test('a turn that ended during a drop is not reported as running', async () => {
+  const f = watching()
+  await f.set('focusedSessionId',null)
+  await f.set('focusedStoredSessionId',null)
+  await f.set('gateway','closed')
+  await f.set('busyBySession',{r:false})
+  await f.set('gateway','open')
+  assert.deepEqual(f.adapter.snapshot().sessions.map(s => [s.storedId,s.busy]),[['a',false]])
+})
+
+test('a brief gateway drop keeps the background chats Hermes still tracks', async () => {
+  const f = watching()
+  await f.set('focusedSessionId',null)
+  await f.set('focusedStoredSessionId','b')
+  await f.set('focusedSessionId','s')
+  await f.set('gateway','closed')
+  assert.deepEqual(f.adapter.snapshot().sessions,[])
+  assert.equal(await f.adapter.open('a'),false)
+  await f.set('busyBySession',{r:false,s:false}) // Hermes assumes idle until the next event
+  await f.set('gateway','open')
+  assert.deepEqual(f.adapter.snapshot().sessions.map(s => [s.storedId,s.busy]),[['a',false],['b',false]])
+  await f.set('busyBySession',{r:true,s:false})
+  fire(f,'message.complete',{status:'error'})
+  assert.deepEqual(f.events.at(-1),{type:'message.complete',profile:'default',storedId:'a',outcome:'failure'})
+  await f.adapter.open('a')
+  assert.deepEqual(f.opened,['a'])
+})
+
+test('a backend switch forgets chats even when it reuses a runtime id', async () => {
+  const f = watching()
+  await f.set('focusedSessionId',null)
+  await f.set('focusedStoredSessionId',null)
+  await f.set('busyBySession',{})
+  await f.set('busyBySession',{r:true})
+  await f.set('gateway','closed')
+  await f.set('gateway','open')
+  const count = f.events.length
+  fire(f,'message.complete',{status:'error'})
+  assert.equal(f.events.length,count)
+  assert.deepEqual(f.adapter.snapshot().sessions,[])
 })

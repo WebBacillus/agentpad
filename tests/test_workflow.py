@@ -241,7 +241,7 @@ def test_second_copy_is_refused(tmp_path):
         pass
 
 
-@pytest.mark.parametrize('stop', [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize('stop', [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
 def test_stopping_the_program_cleans_up(tmp_path, stop):
     env = {**os.environ, 'XDG_CONFIG_HOME': str(tmp_path / 'c'), 'XDG_STATE_HOME': str(tmp_path / 's'),
            'XDG_RUNTIME_DIR': str(tmp_path)}

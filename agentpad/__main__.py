@@ -122,7 +122,7 @@ async def run(*, open_device: Callable[[], int | None] = open_launchpad, pins: P
 
 async def _until_stopped():
     task = asyncio.current_task()
-    for stop in (signal.SIGINT, signal.SIGTERM):
+    for stop in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         asyncio.get_running_loop().add_signal_handler(stop, task.cancel)
     try:
         await run()

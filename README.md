@@ -6,7 +6,7 @@ It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page
 
 ## Run
 
-Needs Python 3.14, [uv](https://docs.astral.sh/uv/), Hermes Desktop and Hyprland.
+Needs Python 3.12 or newer, [uv](https://docs.astral.sh/uv/), Hermes Desktop and Hyprland.
 
 ```bash
 uv sync
@@ -14,7 +14,7 @@ install -D -m 600 adapters/hermes/plugin.js ~/.hermes/desktop-plugins/agentpad/p
 .venv/bin/agentpad
 ```
 
-Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C, which also clears the lights. Only one copy can run at a time.
+Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or by closing the terminal, which also clears the lights. If AgentPad is killed or crashes, replug the Launchpad or start AgentPad again to clear them. Only one copy can run at a time.
 
 ## Buttons
 
@@ -49,7 +49,10 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 
 - Hermes measures context only for the selected chat, so other rows show their last measured value.
 - An approval request can take about two seconds to show.
-- History starts empty each time AgentPad starts.
+- A chat appears once you have selected it in a Hermes window since that window loaded. Pinned chats are the exception.
+- Each Hermes window reports chats from one profile: the one in use when the plugin loaded there.
+- History starts empty when AgentPad starts, and again when Hermes reconnects.
+- After Hermes restarts, an unpinned chat that was working or unseen keeps a dark row until you select it. Pinning and unpinning that row clears it.
 - Not verified: restoring a minimized window, a live approval alert, and paging on the physical device. Automated tests cover the last two.
 
 ## Remove

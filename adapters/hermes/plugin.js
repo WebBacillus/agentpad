@@ -20,18 +20,22 @@ export function createAdapter(host, emit, doc = document) {
   const cleanup = []
   let disposed = false
   let watched = null // chat last reported as selected
+  function connected() {
+    return !disposed && state.gateway.get() === 'open'
+  }
+  // The chat on screen may belong to another profile while ours keep working.
   function current() {
-    return !disposed && state.gateway.get() === 'open' && state.focusedSessionProfile.get() === profile
+    return connected() && state.focusedSessionProfile.get() === profile
   }
   function visible() {
     return doc.visibilityState === 'visible' && doc.hasFocus()
   }
   function sync() {
-    if (!current()) return
-    const runtime = state.focusedSessionId.get()
-    const stored = state.focusedStoredSessionId.get()
+    if (!connected()) return
+    const runtime = current() && state.focusedSessionId.get()
+    const stored = current() ? state.focusedStoredSessionId.get() : null
     if (!runtime || !stored) {
-      // New Chat or a chat still loading: the previous one is off screen.
+      // New Chat, a chat still loading or another profile: the previous one is off screen.
       if (watched && stored !== watched) send('focus', watched, {visible:false})
       if (stored !== watched) watched = null
       return
@@ -69,7 +73,7 @@ export function createAdapter(host, emit, doc = document) {
   // A local gateway delivers approvals as requests plugins cannot hear. This
   // read is what Desktop itself uses to restore them. Only the count is kept.
   async function pollApprovals() {
-    if (!current()) return
+    if (!connected()) return
     for (const [runtime, stored] of ids) {
       if (!tools.get(stored)?.size) continue
       try {
@@ -82,9 +86,22 @@ export function createAdapter(host, emit, doc = document) {
   }
   const poll = setInterval(pollApprovals, 2000)
   cleanup.push(() => clearInterval(poll))
+  let tracked = false
+  function forget(gone) {
+    for (const [runtime, stored] of ids) {
+      if (!gone(runtime)) continue
+      ids.delete(runtime)
+      for (const known of [busy, usages, prompts, tools]) known.delete(stored)
+    }
+  }
   function updateBusy() {
-    if (!current()) return
     const statuses = state.busyBySession.get()
+    // Hermes wipes its sessions when it switches backends, and the next one may
+    // reuse runtime ids.
+    const count = Object.keys(statuses).length
+    if (tracked && !count) forget(() => true)
+    tracked = count > 0
+    if (!connected()) return
     for (const [runtime, stored] of ids) {
       const value = statuses[runtime] === true
       if (busy.get(stored) !== value) {
@@ -112,13 +129,17 @@ export function createAdapter(host, emit, doc = document) {
   cleanup.push(state.focusedUsage.listen(usage))
   cleanup.push(state.busyBySession.listen(updateBusy))
   cleanup.push(state.gateway.listen(() => {
-    for (const known of [ids, busy, usages, prompts, tools]) known.clear()
     watched = null
+    if (!connected()) return
+    // After a drop Hermes keeps the sessions it can still follow.
+    const statuses = state.busyBySession.get()
+    forget(runtime => !Object.hasOwn(statuses, runtime))
     sync()
+    updateBusy()
   }))
   cleanup.push(host.onEvent('*', event => {
     const stored = ids.get(event.session_id)
-    if (!stored || !current() || event.replayed) return
+    if (!stored || !connected() || event.replayed) return
     if (event.profile && event.profile !== profile) return
     const p = event.payload ?? {}
     const promptId = 'prompt:' + (p.prompt_id ?? p.request_id ?? '')
@@ -167,7 +188,7 @@ export function createAdapter(host, emit, doc = document) {
         found(host.listPersistedSessions(null, {profile, limit:500})),
         found(host.request('session.list', {profile, scope:'stored', query:storedId, limit:20}))
       ])
-      return current()
+      return connected()
     } catch { return false }
   }
   sync()
@@ -175,7 +196,7 @@ export function createAdapter(host, emit, doc = document) {
   return {
     snapshot() {
       sync()
-      const sessions = [...ids.values()].slice(-256).map(storedId => ({
+      const sessions = [...connected() ? ids.values() : []].slice(-256).map(storedId => ({
         storedId, busy:busy.get(storedId) ?? false, waiting:(prompts.get(storedId)?.size ?? 0) > 0,
         ...usages.get(storedId) ?? {used:null, max:null}
       }))
@@ -184,7 +205,7 @@ export function createAdapter(host, emit, doc = document) {
     },
     async open(storedId, foreground, pinned = false) {
       sync()
-      if (!current()) return false
+      if (!connected()) return false
       if (![...ids.values()].includes(storedId) && !(pinned && await exists(storedId))) return false
       await host.openSession(storedId, {profile})
       const selected = () => current() && state.focusedStoredSessionId.get() === storedId
@@ -301,7 +322,7 @@ export default {
         catch { console.debug('AgentPad could not open the chat') }
       }
     })
-    // Runtime ids do not survive a gateway reconnect, so start a new epoch.
+    // Updates are missed while the gateway is away, so start a new epoch.
     const unsubscribe = host.state.gateway.listen(() => bridge.restart())
     ctx.onDispose(() => {unsubscribe(); bridge.dispose(); adapter.dispose()})
   }
