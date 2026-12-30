@@ -5,6 +5,9 @@ description = "Launchpad Mini MK1 status board for local AI agent sessions"
 requires-python = ">=3.12"
 dependencies = ["websockets>=15,<17"]
 
+[project.scripts]
+agentpad = "agentpad.__main__:main"
+
 [dependency-groups]
 dev = ["pytest>=8"]
 

@@ -22,7 +22,8 @@ class Light:
 
 
 OFF = Light()
-GREEN, AMBER, RED = Light('green'), Light('amber'), Light('red')
+GREEN, YELLOW, AMBER, RED = Light('green'), Light('yellow'), Light('amber'), Light('red')
+# Too close to GREEN on the real device to carry meaning by itself.
 DIM_GREEN = Light('green', bright=False)
 
 
@@ -43,10 +44,10 @@ SIDE = {
     Status.WAITING: flashing(AMBER),
     Status.WORKING: flashing(GREEN),
     Status.UNKNOWN: AMBER,
-    Status.DONE: GREEN,
+    Status.DONE: YELLOW,
     Status.IDLE: DIM_GREEN,
 }
-OUTCOME = {'success': GREEN, 'failure': RED, 'cancelled': AMBER, 'unknown': DIM_GREEN}
+OUTCOME = {'success': GREEN, 'failure': RED, 'cancelled': AMBER, 'unknown': YELLOW}
 METER = (GREEN,) * 4 + (AMBER,) * 2 + (RED,) * 2
 DARK_ROW = (OFF,) * COLUMNS
 

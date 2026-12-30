@@ -3,7 +3,7 @@ import pytest
 from agentpad.activity import Activity
 from agentpad.protocol import Event
 from agentpad.roster import Roster
-from agentpad.views import AMBER, DIM_GREEN, GREEN, OFF, RED, View, flashing, render
+from agentpad.views import AMBER, DIM_GREEN, GREEN, OFF, RED, YELLOW, View, flashing, render
 
 LIVE = ['generation', 'read', 'write', 'terminal', 'web', 'subagents', 'attention', 'error']
 
@@ -130,7 +130,7 @@ def test_history_keeps_failure_then_recovery_newest_on_the_right(desk):
     for tool_id, outcome in enumerate(['cancelled', 'unknown', 'failure', 'success']):
         desk.call(str(tool_id))
         desk.done(str(tool_id), outcome)
-    assert desk.history() == [OFF] * 4 + [AMBER, DIM_GREEN, RED, GREEN]
+    assert desk.history() == [OFF] * 4 + [AMBER, YELLOW, RED, GREEN]
 
 
 def test_history_rolls_over_at_eight_and_survives_the_turn(desk):
@@ -259,7 +259,7 @@ def test_side_colors(desk):
     desk.finish('f')
     desk.send('focus', 'f', visible=True)
     desk.send('disconnect', None, 2)
-    assert desk.frame().side == (RED, flashing(AMBER), flashing(GREEN), GREEN, AMBER, DIM_GREEN, OFF, OFF)
+    assert desk.frame().side == (RED, flashing(AMBER), flashing(GREEN), YELLOW, AMBER, DIM_GREEN, OFF, OFF)
 
 
 def test_top_shows_view_and_available_pages(desk):
