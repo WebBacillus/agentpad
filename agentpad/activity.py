@@ -1,4 +1,4 @@
-"""Tool calls and context usage per chat, exactly as adapters reported them.
+"""Tool calls per chat, exactly as adapters reported them.
 
 Nothing here survives the connection that reported it. Several windows can
 report the same chat, so calls are kept per connection and counted once.
@@ -30,7 +30,6 @@ def kind_of(tool: str) -> str | None:
 @dataclass(slots=True)
 class _Chat:
     calls: dict[int, dict[str, str]] = field(default_factory=dict)  # connection -> running id -> tool
-    usage: dict[int, tuple[int, int]] = field(default_factory=dict)  # connection -> used, max; latest last
     done: dict[str, int] = field(default_factory=dict)  # finished id -> connection that reported it
     history: deque[str] = field(default_factory=lambda: deque(maxlen=HISTORY))
 
@@ -49,23 +48,17 @@ class Activity:
         chat = self._chats.get(key)
         return list(chat.history) if chat else []
 
-    def usage(self, key: SessionKey) -> tuple[int, int] | None:
-        """Latest measured context tokens in use and the window size."""
-        chat = self._chats.get(key)
-        return next(reversed(chat.usage.values()), None) if chat else None
-
     def apply(self, event: Event) -> None:
         connection, data = event.connection, event.data
         if event.type == 'disconnect':
             self._keep_only(connection, ())
             return
         if event.type == 'snapshot':
-            rows = {event.key_for(row['storedId']): row for row in data['sessions']}
-            self._keep_only(connection, rows)
-            for key, row in rows.items():
+            keys = {event.key_for(row['storedId']) for row in data['sessions']}
+            self._keep_only(connection, keys)
+            for key in keys:
                 chat = self._chats.setdefault(key, _Chat())
                 chat.calls[connection] = {}  # calls may have ended unseen
-                self._measure(chat, connection, row)
             return
         if event.key is None:
             return
@@ -76,8 +69,6 @@ class Activity:
                 calls.clear()
             case 'working' if not data['busy']:
                 calls.clear()
-            case 'usage':
-                self._measure(chat, connection, data)
             case 'tool.start':
                 if chat.done.get(data['toolId'], connection) == connection:
                     chat.done.pop(data['toolId'], None)  # some models reuse ids
@@ -95,16 +86,10 @@ class Activity:
             del chat.done[next(iter(chat.done))]
         chat.history.append(outcome)
 
-    def _measure(self, chat, connection, data):
-        chat.usage.pop(connection, None)
-        if data['max'] is not None:
-            chat.usage[connection] = data['used'], data['max']
-
     def _keep_only(self, connection, keys):
         for key, chat in list(self._chats.items()):
             if key in keys or connection not in chat.calls:
                 continue
             del chat.calls[connection]
-            chat.usage.pop(connection, None)
             if not chat.calls:
                 del self._chats[key]

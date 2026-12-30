@@ -17,7 +17,7 @@ A standalone daemon observing Hermes externally would simplify installation but 
 ## Controls
 
 ```text
-Top:   Live   History   Context   Prev   Next   Pin   Remove   —
+Top:   Live   History   Limits    Prev   Next   Pin   Remove   —
 Rows:  [ eight view indicators per conversation ]  (status / open)
 ```
 
@@ -27,7 +27,7 @@ Side LEDs, highest priority first: disconnected or unknown = dark, explicit fail
 
 - **Live:** columns show generation, read, write, terminal, web, subagents, attention, and error. Only light observed activity. Use active call IDs for concurrent tools. Clear transient lights when the turn ends. Unknown tools still count in history.
 - **History:** most recent eight completed tool calls, newest on right, confirmed success bright green, failure red, explicitly cancelled amber. A call that finished without reporting an outcome is yellow: finished, no error reported (user decision, 2026-12-30; first dim green, changed because the device's two greens look the same). History is for this connection only, not reconstructed from transcripts.
-- **Context:** show the fraction of the current context window in use, not cumulative billed tokens. Fill one cell per eighth, rounding positive partial cells up and capping at eight. First four green, next two amber, last two red. Leave unavailable values dark. Never copy focused usage to another row.
+- **Limits:** account limits, not chats; see [the Limits view design](2026-12-30-limits-view-design.md). It replaced Context, which showed how full each chat was (user decision, 2026-12-30).
 
 ## Assignment and acknowledgment
 

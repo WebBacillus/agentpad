@@ -1,8 +1,10 @@
 """Turns state into one complete frame of lights. No MIDI and no timing here."""
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
 from .activity import Activity, kind_of
+from .limits import Reading
 from .roster import ROWS, Roster, Row, Status
 
 COLUMNS = 8
@@ -11,7 +13,7 @@ COLUMNS = 8
 class View(Enum):
     LIVE = 0
     HISTORY = 1
-    CONTEXT = 2
+    LIMITS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +37,7 @@ def flashing(light: Light) -> Light:
 class Frame:
     grid: tuple[tuple[Light, ...], ...]
     side: tuple[Light, ...]
-    top: tuple[Light, ...]  # Live, History, Context, Prev, Next, Pin, Remove, unused
+    top: tuple[Light, ...]  # Live, History, Limits, Prev, Next, Pin, Remove, unused
 
 
 SIDE = {
@@ -48,7 +50,6 @@ SIDE = {
     Status.IDLE: DIM_GREEN,
 }
 OUTCOME = {'success': GREEN, 'failure': RED, 'cancelled': AMBER, 'unknown': YELLOW}
-METER = (GREEN,) * 4 + (AMBER,) * 2 + (RED,) * 2
 DARK_ROW = (OFF,) * COLUMNS
 
 
@@ -68,13 +69,24 @@ def _history(row: Row, activity: Activity):
     return DARK_ROW[len(lights):] + lights
 
 
-def _context(row: Row, activity: Activity):
-    used, limit = activity.usage(row.key) or (0, 1)
-    lit = min(COLUMNS, -(-used * COLUMNS // limit))  # rounded up
-    return METER[:lit] + DARK_ROW[lit:]
+def _bar(light: Light, lit: int):
+    return (light,) * lit + DARK_ROW[lit:]
 
 
-_DRAW = {View.LIVE: _live, View.HISTORY: _history, View.CONTEXT: _context}
+def _limits(readings: tuple[Reading | None, ...]):
+    """Two rows per limit: how much is left, then the time until it resets."""
+    for reading in readings:
+        if not reading:
+            yield from (DARK_ROW, DARK_ROW)
+            continue
+        left = reading.left
+        color = GREEN if left > 50 else AMBER if left >= 20 else RED
+        # Used up still shows a square, because dark means unknown.
+        yield _bar(color, math.ceil(left * COLUMNS / 100)) if left else _bar(flashing(RED), 1)
+        yield _bar(YELLOW, reading.squares)
+
+
+_DRAW = {View.LIVE: _live, View.HISTORY: _history}
 
 
 def _direction(roster: Roster, pages: range) -> Light:
@@ -87,12 +99,14 @@ def _direction(roster: Roster, pages: range) -> Light:
 
 
 def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: bool,
-           remove_held: bool = False) -> Frame:
+           remove_held: bool = False, limits: tuple[Reading | None, ...] = (None,) * 4) -> Frame:
     rows = [roster.row(page, i) for i in range(ROWS)]
     if pin_held:
         grid = tuple((AMBER,) * COLUMNS if row and row.pinned else DARK_ROW for row in rows)
     elif remove_held:
         grid = tuple((RED,) * COLUMNS if row and row.removable else DARK_ROW for row in rows)
+    elif view is View.LIMITS:
+        grid = tuple(_limits(limits))
     else:
         grid = tuple(_DRAW[view](row, activity) if row else DARK_ROW for row in rows)
     top = (

@@ -30,7 +30,7 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 
 | Button | Action |
 |---|---|
-| Top 1, 2, 3 | Live, History, Context |
+| Top 1, 2, 3 | Live, History, Limits |
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
 | Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
@@ -54,11 +54,20 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 
 - **Live**, left to right: generating, reading, writing, terminal, web, subagents, needs attention, error.
 - **History**: the last eight tool calls, newest on the right. Green worked, red failed, amber was cancelled, yellow finished without saying which.
-- **Context**: how full the chat's context is, in eighths.
+- **Limits**: how much of your Claude and Codex accounts is left. The rows are limits here, not chats; the side buttons still show and open chats.
+
+| Rows | Limit | One yellow square |
+|---|---|---|
+| 1, 2 | Claude, 5 hours | 1 hour |
+| 3, 4 | Claude, week | 1 day |
+| 5, 6 | Codex, 5 hours | 1 hour |
+| 7, 8 | Codex, week | 1 day |
+
+The first row of each pair is how much is left, in eighths: green above 50%, amber from 20% to 50%, red below 20%, one flashing red square when used up. The second, in yellow, is the time until it resets. Both rows are dark when there is no current number.
 
 ## Limits
 
-- Hermes measures context only for the selected chat, so other rows show their last measured value.
+- The Limits view needs the `hermes` command, signed in to both accounts. It refreshes every 5 minutes.
 - An approval request can take about two seconds to show.
 - A chat appears once you have selected it in a Hermes window since that window loaded. Pinned chats are the exception.
 - Each Hermes window reports chats from one profile: the one in use when the plugin loaded there.

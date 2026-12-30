@@ -1,5 +1,6 @@
 """Buttons to chats: the controller alone, then the whole core on real sockets."""
 import asyncio
+import json
 import logging
 import os
 import signal
@@ -167,11 +168,15 @@ class Device:
         return self.lights.get(control, 0x0C)
 
 
+async def no_limits(provider):
+    raise OSError('tests never ask for real accounts')
+
+
 @asynccontextmanager
-async def desk_running(tmp_path):
+async def desk_running(tmp_path, read_limits=no_limits):
     core, device = Core(tmp_path / 'data/pairing.json'), Device()
     task = asyncio.create_task(run(open_device=device.open, pins=PinStore(tmp_path / 'pins.json'),
-                                   pairing_path=core.path, foreground=core.foreground, retry=0.02))
+                                   pairing_path=core.path, foreground=core.foreground, retry=0.02, read_limits=read_limits))
     try:
         await core.until(lambda: (core.path.exists() and device.ends) or task.done())
         yield core, device
@@ -244,7 +249,7 @@ def test_second_copy_is_refused(tmp_path):
 @pytest.mark.parametrize('stop', [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
 def test_stopping_the_program_cleans_up(tmp_path, stop):
     env = {**os.environ, 'XDG_CONFIG_HOME': str(tmp_path / 'c'), 'XDG_STATE_HOME': str(tmp_path / 's'),
-           'XDG_RUNTIME_DIR': str(tmp_path)}
+           'XDG_RUNTIME_DIR': str(tmp_path), 'HOME': str(tmp_path), 'PATH': '/usr/bin:/bin'}  # no real Hermes
     pairing = tmp_path / 'c/Hermes/plugin-files/data/agentpad/pairing.json'
     program = 'import agentpad.__main__ as m; m.find_device = lambda: None; m.main()'  # leave real hardware alone
     command = [sys.executable, '-c', program]
@@ -341,3 +346,16 @@ def test_failed_save_keeps_a_removed_pin(tmp_path, caplog):
     desk.tap('side', 0)
     assert desk.controller.roster.row(0, 0).pinned
     assert 'remove' in caplog.text.lower()
+
+
+def test_limits_reach_the_lights(tmp_path):
+    async def read(provider):
+        label = {'anthropic': 'Current session', 'openai-codex': 'Session'}[provider]
+        return json.dumps({'windows': [{'label': label, 'used_percent': 90, 'resets_at': None}]})
+
+    async def main():
+        async with desk_running(tmp_path, read) as (core, device):
+            device.press('b06a7fb06a00')
+            await core.until(lambda: device.light('9000') == device.light('9040') == 0x0F)
+            assert device.light('9001') == device.light('9010') == 0x0C
+    asyncio.run(main())

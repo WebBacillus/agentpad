@@ -45,9 +45,6 @@ class Desk:
     def history(self, row=0):
         return list(self.frame(View.HISTORY).grid[row])
 
-    def context(self, row=0):
-        return list(self.frame(View.CONTEXT).grid[row])
-
 
 @pytest.fixture
 def desk():
@@ -174,43 +171,6 @@ def test_reused_call_id_counts_again(desk):
     assert desk.history()[-3:] == [OFF, GREEN, GREEN]
 
 
-# --- Context ----------------------------------------------------------------
-
-@pytest.mark.parametrize('used, limit, lit', [
-    (0, 800, 0), (1, 800, 1), (100, 800, 1), (101, 800, 2), (400, 800, 4), (600, 800, 6), (800, 800, 8), (999, 800, 8)])
-def test_context_rounds_partial_cells_up(desk, used, limit, lit):
-    desk.start()
-    desk.send('usage', used=used, max=limit)
-    colors = [GREEN] * 4 + [AMBER] * 2 + [RED] * 2
-    assert desk.context() == colors[:lit] + [OFF] * (8 - lit)
-
-
-def test_usage_stays_with_its_own_chat(desk):
-    desk.start('a')
-    desk.start('b')
-    desk.send('usage', 'a', used=400, max=800)
-    desk.send('focus', 'b', visible=True)
-    assert desk.context(1) == [OFF] * 8
-    desk.send('usage', 'a', used=None, max=None)
-    assert desk.context(0) == [OFF] * 8
-
-
-def test_window_without_a_measurement_does_not_erase_one(desk):
-    desk.start()
-    desk.send('usage', used=400, max=800)
-    desk.snapshot('a', conn=2)
-    assert desk.context().count(GREEN) == 4
-
-
-def test_latest_window_measurement_wins_and_leaves_with_its_window(desk):
-    for conn, used in ((1, 100), (2, 400)):
-        desk.start(conn=conn)
-        desk.send('usage', 'a', conn, used=used, max=800)
-    assert desk.context().count(GREEN) == 4
-    desk.send('disconnect', None, 2)
-    assert desk.context().count(GREEN) == 1
-
-
 # --- losing the connection ----------------------------------------------------
 
 def test_disconnect_leaves_nothing_stale(desk):
@@ -218,14 +178,13 @@ def test_disconnect_leaves_nothing_stale(desk):
     desk.call('1')
     desk.done('1')
     desk.call('2')
-    desk.send('usage', used=400, max=800)
     desk.send('disconnect', None)
     for view in View:
         assert desk.frame(view).grid[0] == (OFF,) * 8
     assert desk.frame().side[0] is OFF
     desk.snapshot('a', conn=2, busy=True)
     assert desk.live() == {'generation': GREEN}
-    assert desk.history() == desk.context() == [OFF] * 8
+    assert desk.history() == [OFF] * 8
 
 
 def test_losing_one_window_keeps_what_the_other_reported(desk):
@@ -244,7 +203,6 @@ def test_fresh_snapshot_drops_calls_it_cannot_confirm(desk):
     desk.snapshot('a', busy=True, usage=(100, 800))
     assert desk.live() == {'generation': GREEN}
     assert desk.history()[-1] == GREEN
-    assert desk.context()[0] == GREEN
 
 
 # --- side, top and pin overlay ------------------------------------------------
@@ -266,7 +224,7 @@ def test_top_shows_view_and_available_pages(desk):
     for name in 'abcdefghijklmnopq':
         desk.start(name)
     assert desk.frame(View.HISTORY, 0).top == (OFF, GREEN, OFF, OFF, DIM_GREEN, OFF, OFF, OFF)
-    assert desk.frame(View.CONTEXT, 1).top == (OFF, OFF, GREEN, DIM_GREEN, DIM_GREEN, OFF, OFF, OFF)
+    assert desk.frame(View.LIMITS, 1).top == (OFF, OFF, GREEN, DIM_GREEN, DIM_GREEN, OFF, OFF, OFF)
     assert desk.frame(View.LIVE, 2).top[3:5] == (DIM_GREEN, OFF)
 
 

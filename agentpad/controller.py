@@ -1,8 +1,10 @@
 """What the buttons do. They can only look, page, pin, open a chat or clear its row."""
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from .activity import Activity
+from .limits import Limits
 from .mk1 import PadEvent
 from .pins import PinStore
 from .protocol import Event, SessionKey
@@ -16,7 +18,7 @@ log = logging.getLogger('agentpad')
 
 class Controller:
     def __init__(self, open_chat: Callable[[SessionKey], None], pins: PinStore | None = None):
-        self.roster, self.activity = Roster(pins), Activity()
+        self.roster, self.activity, self.limits = Roster(pins), Activity(), Limits()
         self.view, self.page = View.LIVE, 0
         self.pin_held = self.remove_held = False
         self._open_chat = open_chat
@@ -28,7 +30,8 @@ class Controller:
 
     def frame(self) -> Frame:
         self.page = min(self.page, self.roster.pages - 1)
-        return render(self.roster, self.activity, self.page, self.view, self.pin_held, self.remove_held)
+        return render(self.roster, self.activity, self.page, self.view, self.pin_held, self.remove_held,
+                      self.limits.current(datetime.now(UTC)))
 
     def released(self) -> None:
         """The device is gone, so nothing can still be held down."""
