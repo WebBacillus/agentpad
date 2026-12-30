@@ -391,6 +391,7 @@ test('with nothing blocked the kanban page opens without a message', async () =>
   const f = watching(false), went = [], notes = []
   f.host.navigate = path => went.push(path)
   f.host.notify = note => notes.push(note)
+  f.doc.title = 'Original'
   assert.equal(await f.adapter.showTasks({total:0,tasks:[]}, async () => true),true)
   assert.deepEqual([went,notes],[['/kanban'],[]])
 })
