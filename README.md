@@ -14,6 +14,16 @@ install -D -m 600 adapters/hermes/plugin.js ~/.hermes/desktop-plugins/agentpad/p
 .venv/bin/agentpad
 ```
 
+To start it at every login instead, adjust the path in `systemd/agentpad.service` if needed, then:
+
+```bash
+install -D -m 644 systemd/agentpad.service ~/.config/systemd/user/agentpad.service
+systemctl --user daemon-reload
+systemctl --user enable --now agentpad
+```
+
+`systemctl --user stop agentpad` stops it until the next login, `restart` applies an update, `disable --now` turns autostart off, and `journalctl --user -u agentpad` shows its messages.
+
 Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or by closing the terminal, which also clears the lights. If AgentPad is killed or crashes, replug the Launchpad or start AgentPad again to clear them. Only one copy can run at a time.
 
 ## Buttons
@@ -58,7 +68,7 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 
 ## Remove
 
-Stop AgentPad, then delete `~/.hermes/desktop-plugins/agentpad`, `~/.config/Hermes/plugin-files/data/agentpad` and `~/.local/state/agentpad`.
+Run `systemctl --user disable --now agentpad` if you enabled autostart, or stop AgentPad. Then delete `~/.config/systemd/user/agentpad.service`, `~/.hermes/desktop-plugins/agentpad`, `~/.config/Hermes/plugin-files/data/agentpad` and `~/.local/state/agentpad`.
 
 ## Test
 

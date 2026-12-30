@@ -1,0 +1,12 @@
+[Unit]
+Description=AgentPad, a Launchpad display for AI agent chats
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/10_projects/06_agentpad/agentpad/.venv/bin/agentpad
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
