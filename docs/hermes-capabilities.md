@@ -22,6 +22,15 @@ Live check, 2026-12-30: three Hermes windows read the pairing file through `ctx.
 - Each window is its own connection. If two windows know a chat, an open goes to the one that showed it last.
 - `message.complete.status` gives a true turn outcome: complete, error or interrupted.
 - On a local gateway, approvals reach Desktop as server requests that plugins cannot hear. The adapter therefore polls the read only `approval.pending` RPC every two seconds while a tool is running and keeps only the count. A running `clarify` tool also counts as waiting. Both paths are covered by tests but not yet seen live.
-- Many tools report no explicit success flag. A successful `read_file` arrived as `unknown`, so History will leave it dark unless Task 4 chooses otherwise.
+- Many tools report no explicit success flag. A successful `read_file` arrived as `unknown`, so History shows it as dim green: finished, no error reported.
 
-Not yet established: opening a different chat and raising its window in one step through the bridge, minimized windows, live approval and clarify alerts, chats never focused in any window, delayed hydration and MK1 support.
+User check, 2026-12-30: opening a chat through the bridge from a terminal worked. The measured time was not recorded.
+
+## Roster
+
+Live check, 2026-12-30, with a temporary pin file: a working and an idle chat took rows 1 and 2. After the core restarted, the pinned chat was restored to row 1 as offline and returned to working when Hermes reconnected.
+
+- Known gap: a Hermes window only knows chats selected in it since it loaded. After Hermes itself restarts, a pinned chat keeps its row but stays dark and cannot be opened until it is visited once.
+- When no chat is selected (New Chat), the adapter reports the previous one as no longer watched, so its result is not marked as seen.
+
+Not yet established: minimized windows, live approval and clarify alerts, chats never focused in any window, delayed hydration and MK1 support.

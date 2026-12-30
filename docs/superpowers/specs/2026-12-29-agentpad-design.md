@@ -26,7 +26,7 @@ Top buttons numbered from left. Live is the default. Keep the page and row stabl
 Side LEDs, highest priority first: disconnected or unknown = dark, explicit failure = red, input or approval requested = flashing amber, working = flashing green, finished awaiting acknowledgment = bright green, acknowledged idle = dim green. Clear all stale activity on disconnect. Never infer a conversation failure from an individual failed tool call.
 
 - **Live:** columns show generation, read, write, terminal, web, subagents, attention, and error. Only light observed activity. Use active call IDs for concurrent tools. Clear transient lights when the turn ends. Unknown tools still count in history.
-- **History:** most recent eight completed tool calls, newest on right, success green, failure red, explicitly cancelled amber. Leave unknown outcomes dark. History is for this connection only, not reconstructed from transcripts.
+- **History:** most recent eight completed tool calls, newest on right, confirmed success bright green, failure red, explicitly cancelled amber. A call that finished without reporting an outcome is dim green: finished, no error reported (user decision, 2026-12-30). History is for this connection only, not reconstructed from transcripts.
 - **Context:** show the fraction of the current context window in use, not cumulative billed tokens. Fill one cell per eighth, rounding positive partial cells up and capping at eight. First four green, next two amber, last two red. Leave unavailable values dark. Never copy focused usage to another row.
 
 ## Assignment and acknowledgment
@@ -51,7 +51,7 @@ Before building out all views, test two real chats in the installed Desktop vers
 ## Review decisions
 
 - A side press should bring Hermes to the foreground, even when minimized, and select the intended chat. If the SDK cannot do this, report the gap before adding any desktop specific integration. Only acknowledge when the chat is selected in a visible, focused Hermes window. Unknown visibility is not acknowledgment.
-- After a temporary disconnect, if a formerly busy chat is now idle but its outcome is unknown, keep it protected with steady amber until visibly reviewed. This is not an approval request. If the target no longer exists, allow explicit removal of its local assignment in plugin settings, never deletion of the conversation.
+- After a temporary disconnect, if a formerly busy chat is now idle but its outcome is unknown, keep it protected with steady amber until visibly reviewed. This is not an approval request. If the target no longer exists, allow explicit removal of its local assignment, never deletion of the conversation. Unpinning an unavailable row (Pin plus its side button) clears it, so no settings page is needed.
 - Release gates: reliable session identity, foreground navigation, background work status, real tool outcomes for History, and at least focused context usage. Missing any gate requires a scope decision. Missing explicit approval or terminal failure signals may disable those specific alerts with a visible capability warning in Hermes. Do not call an unknown outcome a success. A steady green result means only that the turn ended and requires review.
 
 ## Acceptance checks
