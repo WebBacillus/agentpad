@@ -22,7 +22,7 @@ Live check, 2026-12-30: three Hermes windows read the pairing file through `ctx.
 - Each window is its own connection. If two windows know a chat, an open goes to the one that showed it last.
 - `message.complete.status` gives a true turn outcome: complete, error or interrupted.
 - On a local gateway, approvals reach Desktop as server requests that plugins cannot hear. The adapter therefore polls the read only `approval.pending` RPC every two seconds while a tool is running and keeps only the count. A running `clarify` tool also counts as waiting. Both paths are covered by tests but not yet seen live.
-- Many tools report no explicit success flag. A successful `read_file` arrived as `unknown`, so History shows it as dim green: finished, no error reported.
+- Many tools report no explicit success flag. A successful `read_file` arrived as `unknown`, so History shows it as yellow: finished, no error reported.
 
 User check, 2026-12-30: opening a chat through the bridge from a terminal worked. The measured time was not recorded.
 
@@ -32,14 +32,20 @@ Live check, 2026-12-30, with a temporary pin file: a working and an idle chat to
 
 - A Hermes window only knows chats selected in it since it loaded. For a pinned chat no window has visited, the core sends the open to the window used last (any connected window if none has been used since the core started), and the plugin opens it only if Hermes still lists it.
 - Neither list is complete, so the plugin accepts either one. `listPersistedSessions` stops at the newest 500 chats. The `session.list` RPC refuses a limit above 200, lists saved chats only with `scope: 'stored'`, and leaves out `local-` chats, which current Desktop creates.
-- Live check, 2026-12-30, with the final open replaced by a recorder: all 197 saved top level chats were found; an archived chat and two made up ids were refused. The first version asked `session.list` for 1000 rows, was refused, and so never opened any unvisited pin. Actually opening one awaits the user check.
+- Live check, 2026-12-30, with the final open replaced by a recorder: all 197 saved top level chats were found; an archived chat and two made up ids were refused. The first version asked `session.list` for 1000 rows, was refused, and so never opened any unvisited pin. The user then confirmed that an unvisited pinned chat opens in front.
 - When no chat is selected (New Chat), the adapter reports the previous one as no longer watched, so its result is not marked as seen.
 
 ## Views
 
-Live check, 2026-12-30, full core rendered as text: a terminal call lit the terminal column and its exit 7 became red in History; a file read lit the read column and became dim green; context showed the focused chat's measured share. Closing the bridge left every light dark.
+Live check, 2026-12-30, full core rendered as text: a terminal call lit the terminal column and its exit 7 became red in History; a file read lit the read column and became dim green (now yellow); context showed the focused chat's measured share. Closing the bridge left every light dark.
 
 - Context is measured only while a chat is selected. A chat working in the background keeps its last measured value until it is selected again.
 - Tool columns use Hermes tool names. A tool without a category lights no column and still counts in History.
 
-Not yet established: minimized windows, live approval and clarify alerts, chats never focused in any window, delayed hydration and MK1 support.
+## Launchpad Mini MK1
+
+Physical device, USB `1235:0036`, 2026-12-30. Top buttons send control changes 104 to 111. Side buttons send notes 8, 24 up to 120. Grid notes are `16 * row + column` (corners and one middle pad pressed). Releases have velocity 0. Colors and the built in flashing were confirmed by eye. Bright and dim green look the same.
+
+Confirmed by the user on the running desk: a clarify question flashed amber, a failed command showed red in History, Context filled from the left, a side button brought the right chat forward from another app, a pin chord opened nothing, lights returned after replugging, and stopping cleared them.
+
+Not yet established: minimized windows, a live approval alert, a second page on the device and delayed hydration.

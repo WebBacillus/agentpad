@@ -1,0 +1,66 @@
+# AgentPad
+
+Turns a Novation Launchpad Mini MK1 into a desk display for AI agent chats. Each row is one chat: the lights show what it is doing, and the round button beside it opens it.
+
+It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page, pin and open. They never approve, send, run, cancel or delete anything.
+
+## Run
+
+Needs Python 3.14, [uv](https://docs.astral.sh/uv/), Hermes Desktop and Hyprland.
+
+```bash
+uv sync
+install -D -m 600 adapters/hermes/plugin.js ~/.hermes/desktop-plugins/agentpad/plugin.js
+.venv/bin/agentpad
+```
+
+Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C, which also clears the lights. Only one copy can run at a time.
+
+## Buttons
+
+| Button | Action |
+|---|---|
+| Top 1, 2, 3 | Live, History, Context |
+| Top 4, 5 | Previous and next page; flashes when a chat there needs you |
+| Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
+| Side | Open that row's chat |
+
+Top 7, top 8 and the square pads do nothing when pressed.
+
+A pinned chat keeps its row, even after a restart. Other rows can be reused once their chat is finished and seen. Unpinning a chat while Hermes is closed clears its row.
+
+## Lights
+
+| Side button | Meaning |
+|---|---|
+| Flashing green | Working |
+| Flashing amber | Waiting for your answer or approval |
+| Yellow | Finished, not seen yet |
+| Red | Failed |
+| Steady amber | Ended while disconnected, result unknown |
+| Green | Idle and seen |
+| Dark | Empty or disconnected |
+
+- **Live**, left to right: generating, reading, writing, terminal, web, subagents, needs attention, error.
+- **History**: the last eight tool calls, newest on the right. Green worked, red failed, amber was cancelled, yellow finished without saying which.
+- **Context**: how full the chat's context is, in eighths.
+
+## Limits
+
+- Hermes measures context only for the selected chat, so other rows show their last measured value.
+- An approval request can take about two seconds to show.
+- History starts empty each time AgentPad starts.
+- Not verified: restoring a minimized window, a live approval alert, and paging on the physical device. Automated tests cover the last two.
+
+## Remove
+
+Stop AgentPad, then delete `~/.hermes/desktop-plugins/agentpad`, `~/.config/Hermes/plugin-files/data/agentpad` and `~/.local/state/agentpad`.
+
+## Test
+
+```bash
+.venv/bin/python -m pytest -q
+node --test 'adapters/hermes/test/*.test.mjs'
+```
+
+Design and findings: [design](docs/superpowers/specs/2026-12-29-agentpad-design.md), [Hermes and device capabilities](docs/hermes-capabilities.md).
