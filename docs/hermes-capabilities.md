@@ -30,7 +30,14 @@ User check, 2026-12-30: opening a chat through the bridge from a terminal worked
 
 Live check, 2026-12-30, with a temporary pin file: a working and an idle chat took rows 1 and 2. After the core restarted, the pinned chat was restored to row 1 as offline and returned to working when Hermes reconnected.
 
-- Known gap: a Hermes window only knows chats selected in it since it loaded. After Hermes itself restarts, a pinned chat keeps its row but stays dark and cannot be opened until it is visited once.
+- A Hermes window only knows chats selected in it since it loaded. For a pinned chat no window has visited, the core sends the open to the window used last, and the plugin opens it only if the read only `session.list` RPC (latest 1000 unarchived chats) still contains it. Live check: a pin for a nonexistent chat changed nothing. Opening an existing unvisited pin awaits the user check.
 - When no chat is selected (New Chat), the adapter reports the previous one as no longer watched, so its result is not marked as seen.
+
+## Views
+
+Live check, 2026-12-30, full core rendered as text: a terminal call lit the terminal column and its exit 7 became red in History; a file read lit the read column and became dim green; context showed the focused chat's measured share. Closing the bridge left every light dark.
+
+- Context is measured only while a chat is selected. A chat working in the background keeps its last measured value until it is selected again.
+- Tool columns use Hermes tool names. A tool without a category lights no column and still counts in History.
 
 Not yet established: minimized windows, live approval and clarify alerts, chats never focused in any window, delayed hydration and MK1 support.

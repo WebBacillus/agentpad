@@ -292,12 +292,12 @@ PINNED = {'pinned': lambda key: key == B}
 def test_unvisited_pin_opens_in_the_window_used_last(tmp_path):
     async def body(core):
         async with paired(core, 'a') as first, paired(core, 'c') as second:
-            await first.send(message('focus', 2, first.epoch, 'a', visible=True))
+            await second.send(message('focus', 2, second.epoch, 'c', visible=True))
             await core.until(lambda: len(core.events) == 3)
             core.opens.put_nowait(B)
-            assert await first.recv() == {'v': 1, 'type': 'open', 'epoch': first.epoch, 'storedId': 'b', 'pinned': True}
+            assert await second.recv() == {'v': 1, 'type': 'open', 'epoch': second.epoch, 'storedId': 'b', 'pinned': True}
             core.opens.put_nowait(('hermes', 'default', 'ghost'))
-            await second.silent()
+            await first.silent()
             core.opens.put_nowait(A)
             assert (await first.recv())['pinned'] is False
     run(tmp_path, body, **PINNED)
