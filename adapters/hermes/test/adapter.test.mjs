@@ -19,7 +19,7 @@ function fixture() {
     get: () => values[k], listen: fn => { listeners.set(k, fn); return () => listeners.delete(k) }
   }]))
   const requests = []
-  const host = {state, pending:[], request: async (method,params) => {requests.push([method,params]); return {approvals:host.pending}},
+  const host = {state, pending:[], request: async (method,params) => {requests.push([method,params]); return method === 'session.list' ? {sessions:host.stored.map(id => ({id,title:'private'}))} : {approvals:host.pending}}, stored:[],
     openSession: async id => {opened.push(id)},
     onEvent: (key, fn) => {listeners.set(key,fn); return () => listeners.delete(key)}}
   const doc = Object.assign(new EventTarget(), {visibilityState:'hidden',hasFocus:()=>false})
@@ -219,4 +219,28 @@ test('leaving a chat for an empty screen says it is no longer being watched', as
   const count = focus().length
   await f.set('focusedSessionId',null)
   assert.equal(focus().length,count)
+})
+
+test('an unvisited pinned chat opens only when Hermes still lists it', async () => {
+  const f = fixture()
+  f.doc.visibilityState = 'visible'
+  f.doc.hasFocus = () => true
+  f.host.stored = ['a','pin']
+  f.host.openSession = async id => { f.opened.push(id); setTimeout(() => { f.values.focusedStoredSessionId = id },30) }
+  assert.equal(await f.adapter.open('pin'),false)
+  assert.deepEqual(f.opened,[])
+  assert.equal(await f.adapter.open('deleted',undefined,true),false)
+  assert.deepEqual(f.opened,[])
+  assert.equal(await f.adapter.open('pin',undefined,true),true)
+  assert.deepEqual(f.opened,['pin'])
+  assert.ok(!JSON.stringify(f.events).includes('private'))
+})
+
+test('a pinned chat that cannot be checked is not opened', async () => {
+  const f = fixture()
+  f.host.request = async () => { throw new Error('offline') }
+  assert.equal(await f.adapter.open('pin',undefined,true),false)
+  f.host.request = async () => { f.values.gateway = 'closed'; return {sessions:[{id:'pin'}]} }
+  assert.equal(await f.adapter.open('pin',undefined,true),false)
+  assert.deepEqual(f.opened,[])
 })

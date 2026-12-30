@@ -39,6 +39,7 @@ class _Connection:
     def __init__(self, ws, number):
         self.ws, self.number = ws, number
         self.tasks = set()
+        self.owner = None  # adapter and profile, from the snapshot
         self.renew()
 
     def renew(self):
@@ -76,10 +77,14 @@ def _remove_pairing(path: Path, pairing: dict):
 
 async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Queue[SessionKey]', *,
                 pairing_path: Path = PAIRING, foreground: Callable[[str], bool] | None = None,
-                auth_timeout: float = 2) -> None:
-    """Run until cancelled. `foreground` is blocking and runs in a thread."""
+                pinned: Callable[[SessionKey], bool] = lambda key: False, auth_timeout: float = 2) -> None:
+    """Run until cancelled. `foreground` is blocking and runs in a thread.
+
+    Only chats a window reported can be opened, plus those `pinned` accepts.
+    """
     pairing: dict = {}
     shown: dict[SessionKey, list[_Connection]] = {}  # most recently shown last
+    ready: list[_Connection] = []  # synchronized windows, most recently used last
     numbers = count(1)
 
     def learn(connection, key, focused):
@@ -90,7 +95,16 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
         if connection not in order:
             order.insert(len(order) if focused else 0, connection)
 
+    def rank(connection, focused):
+        if connection in ready:
+            if not focused:
+                return
+            ready.remove(connection)
+        ready.insert(len(ready) if focused else 0, connection)
+
     def forget(connection):
+        if connection in ready:
+            ready.remove(connection)
         for key in connection.known:
             shown[key].remove(connection)
             if not shown[key]:
@@ -127,10 +141,13 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
             task.add_done_callback(connection.tasks.discard)
             return
         if event.type == 'snapshot':
+            connection.owner = event.adapter, event.profile
+            rank(connection, event.data['visible'])
             for row in event.data['sessions']:
                 learn(connection, event.key_for(row['storedId']), row['storedId'] == event.data['focused'])
         elif event.type == 'focus':
             learn(connection, event.key, True)
+            rank(connection, True)
         elif event.key not in connection.known:
             return
         on_event(replace(event, connection=connection.number))
@@ -164,9 +181,14 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
         while True:
             key = await send_open_queue.get()
             # Never held for later: a tap must not act after the user moved on.
-            if key in shown:
-                target = shown[key][-1]
-                await target.send('open', epoch=target.epoch, storedId=key[2])
+            visited = key in shown
+            if visited:
+                windows = shown[key]
+            else:
+                windows = [c for c in ready if c.owner == key[:2]] if pinned(key) else []
+            if windows:
+                target = windows[-1]
+                await target.send('open', epoch=target.epoch, storedId=key[2], pinned=not visited)
 
     async with listen(handle, '127.0.0.1', 0, origins=[ORIGIN], max_size=2**17, compression=None,
                       logger=_wire_log) as server:

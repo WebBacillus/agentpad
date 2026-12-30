@@ -153,6 +153,14 @@ export function createAdapter(host, emit, doc = document) {
         send(event.type, stored, {toolId:p.tool_id, outcome:outcome(p.result)})
     }
   }))
+  // openSession routes to any id it is given, so ask Hermes about a pin this
+  // window has not visited. Deleted, archived or unverifiable means no.
+  async function exists(storedId) {
+    try {
+      const {sessions} = await host.request('session.list', {limit:1000})
+      return current() && sessions.some(session => session.id === storedId)
+    } catch { return false }
+  }
   sync()
   usage()
   return {
@@ -165,11 +173,13 @@ export function createAdapter(host, emit, doc = document) {
       const focused = current() ? state.focusedStoredSessionId.get() : null
       return {sessions, focused:sessions.some(s => s.storedId === focused) ? focused : null, visible:visible()}
     },
-    async open(storedId, foreground) {
+    async open(storedId, foreground, pinned = false) {
       sync()
-      if (!current() || ![...ids.values()].includes(storedId)) return false
+      if (!current()) return false
+      if (![...ids.values()].includes(storedId) && !(pinned && await exists(storedId))) return false
       await host.openSession(storedId, {profile})
       const selected = () => current() && state.focusedStoredSessionId.get() === storedId
+      for (let i = 0; i < 50 && !selected(); i++) await new Promise(resolve => setTimeout(resolve, 20))
       if (!selected()) return false
       if (!foreground || visible()) return visible()
       // A process and class can own multiple windows. Mark this one only.
@@ -240,7 +250,7 @@ export function createBridge({profile, readPairing, snapshot, open, Socket = Web
         trusted = true
         begin(message.epoch)
       } else if (message.type === 'resync') begin(message.epoch)
-      else if (message.type === 'open' && message.epoch === epoch) open(message.storedId)
+      else if (message.type === 'open' && message.epoch === epoch) open(message.storedId, message.pinned === true)
       else if (message.type === 'foreground.result') {
         waiting.get(message.token)?.(message.ok === true)
         waiting.delete(message.token)
@@ -277,8 +287,8 @@ export default {
         const file = await ctx.files.readText('data', 'pairing.json')
         return file.ok ? JSON.parse(file.text) : null
       },
-      async open(storedId) {
-        try { await adapter.open(storedId, bridge.foreground) }
+      async open(storedId, pinned) {
+        try { await adapter.open(storedId, bridge.foreground, pinned) }
         catch { console.debug('AgentPad could not open the chat') }
       }
     })

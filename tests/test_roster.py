@@ -328,3 +328,14 @@ def test_failed_save_leaves_the_pin_unchanged(store):
     with pytest.raises(OSError):
         desk.roster.toggle_pin(0, 0)
     assert not desk.roster.row(0, 0).pinned
+
+
+def test_pinned_chat_can_be_opened_before_hermes_knows_it_again(store):
+    desk = Desk(store)
+    desk.visit('a', 'b')
+    desk.roster.toggle_pin(0, 0)
+    again = Desk(PinStore(store.path))
+    assert again.status('a') is Status.OFFLINE
+    assert again.roster.target(0, 0) == key('a')
+    assert again.roster.is_pinned(key('a'))
+    assert not again.roster.is_pinned(key('b'))

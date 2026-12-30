@@ -29,7 +29,7 @@ function harness(pairing = PAIRING) {
   }
   const state = {pairing}
   const bridge = createBridge({profile:'default', Socket, retry:1000,
-    readPairing: async () => state.pairing, snapshot: () => SNAPSHOT, open: id => opens.push(id)})
+    readPairing: async () => state.pairing, snapshot: () => SNAPSHOT, open: (id,pinned) => opens.push(pinned ? [id,'pinned'] : id)})
   return {bridge, sockets, opens, state}
 }
 
@@ -77,7 +77,8 @@ test('resync starts a new epoch and opens from the old one are ignored', async (
   assert.deepEqual([socket.sent.at(-1).type,socket.sent.at(-1).epoch,socket.sent.at(-1).seq],['snapshot','e2',1])
   socket.receive({v:1,type:'open',epoch:'e1',storedId:'a'})
   socket.receive({v:1,type:'open',epoch:'e2',storedId:'a'})
-  assert.deepEqual(opens,['a'])
+  socket.receive({v:1,type:'open',epoch:'e2',storedId:'p',pinned:true})
+  assert.deepEqual(opens,['a',['p','pinned']])
   bridge.dispose()
 })
 
