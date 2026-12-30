@@ -9,6 +9,7 @@ import websockets
 
 from agentpad.bridge import serve
 from agentpad.protocol import ProtocolError, decode
+from agentpad.tasks import Summary
 
 ORIGIN = 'file://'
 A = ('hermes', 'default', 'a')
@@ -61,6 +62,8 @@ def test_decode_returns_typed_event():
                        focused=None, visible=False)),
     json.dumps(message('snapshot', stored_id=None, sessions=[], focused='a', visible=False)),
     json.dumps(message('foreground', stored_id=None, token='not-a-uuid')),
+    json.dumps(message('tasks.shown', stored_id=None, id='1')),
+    json.dumps(message('tasks.shown', stored_id=None, id=1, title='private')),
 ])
 def test_decode_rejects_anything_outside_the_allowlist(bad):
     with pytest.raises(ProtocolError) as caught:
@@ -73,6 +76,7 @@ def test_decode_rejects_anything_outside_the_allowlist(bad):
 class Core:
     def __init__(self, path):
         self.path, self.events, self.opens, self.tokens = path, [], asyncio.Queue(), []
+        self.shown = []
 
     @property
     def pairing(self):
@@ -96,7 +100,7 @@ class Core:
 async def running(tmp_path, listed=lambda key: False):
     core = Core(tmp_path / 'data' / 'pairing.json')
     task = asyncio.create_task(serve(core.events.append, core.opens, pairing_path=core.path,
-                                     foreground=core.foreground, listed=listed, auth_timeout=0.2))
+                                     foreground=core.foreground, listed=listed, on_shown=core.shown.append, auth_timeout=0.2))
     try:
         await core.until(lambda: core.path.exists() or task.done())
         yield core
@@ -318,3 +322,24 @@ def test_unvisited_row_waits_for_a_matching_synchronized_window(tmp_path):
             core.opens.put_nowait(('hermes', 'work', 'b'))
             await client.silent()
     run(tmp_path, other_profile, listed=lambda key: True)
+
+
+def test_tasks_go_to_the_window_used_last_and_are_confirmed_once(tmp_path):
+    summary = Summary(1, ({'board': 'work', 'title': 'T'},), {'work': 3})
+
+    async def body(core):
+        async with paired(core, 'a') as first, paired(core, 'b') as second:
+            await second.send(message('focus', 2, second.epoch, 'b', visible=True))
+            await core.until(lambda: len(core.events) == 3)
+            core.opens.put_nowait(summary)
+            request = await second.recv()
+            await first.silent()
+            await first.send(message('tasks.shown', 2, first.epoch, None, id=request['id']))
+            await second.send(message('tasks.shown', 3, second.epoch, None, id=999))
+            for seq in (4, 5):
+                await second.send(message('tasks.shown', seq, second.epoch, None, id=request['id']))
+            await second.send(message('foreground', 6, second.epoch, None, token=TOKEN))
+            assert (await second.recv())['ok']
+            assert core.shown == [summary]
+            assert len(core.events) == 3
+    run(tmp_path, body)

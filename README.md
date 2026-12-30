@@ -2,7 +2,7 @@
 
 Turns a Novation Launchpad Mini MK1 into a desk display for AI agent chats. Each row is one chat: the lights show what it is doing, and the round button beside it opens it.
 
-It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page, pin, open and clear a row from the display. They never approve, send, run, cancel or delete anything.
+It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page, pin, open a chat or the Kanban page, and clear a row from the display. They never approve, send, run, cancel or delete anything.
 
 ## Run
 
@@ -34,9 +34,10 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
 | Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
+| Top 8 (Tasks) | Flashes amber when a kanban task gets blocked; press to see which |
 | Side | Open that row's chat; other windows dim for about a second so you can see where you landed |
 
-Top 8 and the square pads do nothing when pressed.
+The square pads do nothing when pressed.
 
 A pinned chat keeps its row, even after a restart. Other rows can be reused once their chat is finished and seen. Remove also unpins, but ignores chats that are working or waiting for you. It never touches the chat in Hermes, and the row returns when the chat is shown again or starts a new reply.
 
@@ -64,6 +65,20 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 | 7, 8 | Codex, week | 1 day |
 
 The first row of each pair is how much is left, in eighths: green above 50%, amber from 20% to 50%, red below 20%, one flashing red square when used up. The second, in yellow, is the time until it resets. Both rows are dark when there is no current number.
+
+## Blocked tasks
+
+Top 8 watches every Hermes kanban board, from any view:
+
+| Top 8 | Meaning |
+|---|---|
+| Flashing amber | A task got blocked since you last pressed it |
+| Steady amber | You have seen it, but something is still blocked |
+| Dark | Nothing is blocked |
+
+Pressing it brings Hermes forward on the Kanban page with a message naming the five newest blocked tasks and their boards. Hermes opens the board you used last, so switch if the message names another. The light keeps flashing if Hermes is closed. Tasks in triage count only when Hermes moved them there for blocking repeatedly; tasks waiting for review do not count.
+
+The boards are checked every 10 seconds and only read. Task titles go to Hermes for the message and are not saved. When a board is first seen, tasks blocked for over a day start steady.
 
 ## Limits
 

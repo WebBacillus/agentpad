@@ -7,10 +7,12 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from contextlib import asynccontextmanager
 
 import pytest
 from test_bridge import Core, message, paired
+from test_tasks import board, put
 
 from agentpad.__main__ import AlreadyRunning, run, single_instance
 from agentpad.controller import Controller
@@ -176,7 +178,8 @@ async def no_limits(provider):
 async def desk_running(tmp_path, read_limits=no_limits):
     core, device = Core(tmp_path / 'data/pairing.json'), Device()
     task = asyncio.create_task(run(open_device=device.open, pins=PinStore(tmp_path / 'pins.json'),
-                                   pairing_path=core.path, foreground=core.foreground, retry=0.02, read_limits=read_limits))
+                                   pairing_path=core.path, foreground=core.foreground, retry=0.02, read_limits=read_limits,
+                                   kanban=tmp_path / 'hermes', seen=tmp_path / 'tasks.json', task_interval=0.02))
     try:
         await core.until(lambda: (core.path.exists() and device.ends) or task.done())
         yield core, device
@@ -358,4 +361,32 @@ def test_limits_reach_the_lights(tmp_path):
             device.press('b06a7fb06a00')
             await core.until(lambda: device.light('9000') == device.light('9040') == 0x0F)
             assert device.light('9001') == device.light('9010') == 0x0C
+    asyncio.run(main())
+
+
+def test_blocked_task_flashes_until_hermes_shows_it(tmp_path):
+    db = board(tmp_path / 'hermes', 'work')
+
+    async def main():
+        async with desk_running(tmp_path) as (core, device):
+            await core.until(lambda: device.light('b068') == 0x3C)
+            assert device.light('b06f') == 0x0C
+            put(db, 'a', 'blocked', 'blocked', at=int(time.time()))
+            await core.until(lambda: device.light('b06f') == 0x3B)
+            device.press('b06f7fb06f00')  # Hermes is closed
+            await asyncio.sleep(0.1)
+            assert device.light('b06f') == 0x3B
+            async with paired(core, 'a', focused='a') as client:
+                await core.until(lambda: device.light('9008') == 0x1C)
+                await client.silent()  # the earlier press is not held for later
+                device.press('b06f7fb06f00')
+                request = await client.recv()
+                assert request == {'v': 1, 'type': 'tasks', 'epoch': client.epoch, 'id': request['id'], 'total': 1,
+                                   'tasks': [{'board': 'work', 'title': 'Task a'}]}
+                await asyncio.sleep(0.1)
+                assert device.light('b06f') == 0x3B  # not confirmed yet
+                await client.send(message('tasks.shown', 2, client.epoch, None, id=request['id']))
+                await core.until(lambda: device.light('b06f') == 0x3F)
+                put(db, 'a', 'ready', 'unblocked')
+                await core.until(lambda: device.light('b06f') == 0x0C)
     asyncio.run(main())

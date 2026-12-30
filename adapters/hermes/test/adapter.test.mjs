@@ -367,3 +367,22 @@ test('overlapping opens still restore the original title', async () => {
   await Promise.all([first,f.adapter.open('a',slow)])
   assert.equal(f.doc.title,'Original')
 })
+
+test('showing tasks opens the kanban page, lists them and needs the window in front', async () => {
+  const f = watching(false), went = [], notes = []
+  f.host.navigate = path => went.push(path)
+  f.host.notify = note => notes.push(note)
+  f.doc.title = 'Original'
+  const tasks = [{board:'work',title:'New'},{board:'home',title:'Old'}]
+  assert.equal(await f.adapter.showTasks({total:3,tasks}, async () => true),true)
+  assert.deepEqual(went,['/kanban'])
+  assert.equal(f.doc.title,'Original')
+  assert.deepEqual([notes[0].title,notes[0].message,notes[0].detail],['3 tasks need you','work: New','home: Old\nand 1 more'])
+  await f.adapter.showTasks({total:1,tasks:tasks.slice(0,1)}, async () => true)
+  assert.deepEqual([notes[1].title,notes[1].detail,notes[1].id === notes[0].id],['1 task needs you',undefined,true])
+  f.doc.hasFocus = () => false
+  assert.equal(await f.adapter.showTasks({total:1,tasks}, async () => false),false)
+  await f.set('gateway','closed')
+  assert.equal(await f.adapter.showTasks({total:1,tasks}, async () => true),false)
+  assert.equal(went.length,3)
+})

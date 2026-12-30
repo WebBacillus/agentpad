@@ -1,4 +1,4 @@
-"""What the buttons do. They can only look, page, pin, open a chat or clear its row."""
+"""What the buttons do. They can only look, page, pin, open a chat or the kanban page, or clear a row."""
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -9,19 +9,22 @@ from .mk1 import PadEvent
 from .pins import PinStore
 from .protocol import Event, SessionKey
 from .roster import Roster
-from .views import Frame, View, render
+from .tasks import Summary, Tasks
+from .views import AMBER, OFF, Frame, View, flashing, render
 
-PREVIOUS, NEXT, PIN, REMOVE = 3, 4, 5, 6
+PREVIOUS, NEXT, PIN, REMOVE, TASKS = 3, 4, 5, 6, 7
 
 log = logging.getLogger('agentpad')
 
 
 class Controller:
-    def __init__(self, open_chat: Callable[[SessionKey], None], pins: PinStore | None = None):
+    def __init__(self, show: Callable[[SessionKey | Summary], None], pins: PinStore | None = None,
+                 tasks: Tasks | None = None):
         self.roster, self.activity, self.limits = Roster(pins), Activity(), Limits()
+        self.tasks = tasks or Tasks()
         self.view, self.page = View.LIVE, 0
         self.pin_held = self.remove_held = False
-        self._open_chat = open_chat
+        self._show = show
         self._down: set[tuple[str, int]] = set()
 
     def apply(self, event: Event) -> None:
@@ -30,8 +33,9 @@ class Controller:
 
     def frame(self) -> Frame:
         self.page = min(self.page, self.roster.pages - 1)
+        light = flashing(AMBER) if self.tasks.unseen else AMBER if self.tasks.waiting else OFF
         return render(self.roster, self.activity, self.page, self.view, self.pin_held, self.remove_held,
-                      self.limits.current(datetime.now(UTC)))
+                      self.limits.current(datetime.now(UTC)), light)
 
     def released(self) -> None:
         """The device is gone, so nothing can still be held down."""
@@ -62,6 +66,8 @@ class Controller:
             self.pin_held = True
         elif event.index == REMOVE:
             self.remove_held = True
+        elif event.index == TASKS and (summary := self.tasks.summary()):
+            self._show(summary)
 
     def _side(self, row: int):
         if self.pin_held:
@@ -75,4 +81,4 @@ class Controller:
             except OSError as error:
                 log.error('Could not remove the pinned row: %s', error)
         elif target := self.roster.target(self.page, row):
-            self._open_chat(target)
+            self._show(target)

@@ -20,7 +20,7 @@ const SNAPSHOT = {sessions:[{storedId:'a',busy:false,waiting:false,used:null,max
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
 function harness(pairing = PAIRING) {
-  const sockets = [], opens = []
+  const sockets = [], opens = [], lists = []
   class Socket {
     constructor(url) { this.url = url; this.sent = []; sockets.push(this) }
     send(raw) { this.sent.push(JSON.parse(raw)) }
@@ -29,8 +29,8 @@ function harness(pairing = PAIRING) {
   }
   const state = {pairing}
   const bridge = createBridge({profile:'default', Socket, retry:1000,
-    readPairing: async () => state.pairing, snapshot: () => SNAPSHOT, open: (id,unvisited) => opens.push(unvisited ? [id,'unvisited'] : id)})
-  return {bridge, sockets, opens, state}
+    readPairing: async () => state.pairing, snapshot: () => SNAPSHOT, showTasks: async list => { lists.push(list); return state.shows }, open: (id,unvisited) => opens.push(unvisited ? [id,'unvisited'] : id)})
+  return {bridge, sockets, opens, lists, state}
 }
 
 async function connected() {
@@ -167,4 +167,20 @@ test('round trip with the real core over loopback', async () => {
     await once(core,'exit')
     await rm(dir,{recursive:true,force:true})
   }
+})
+
+test('tasks are confirmed only when shown, and ignored from an old epoch', async () => {
+  const {bridge,socket,lists,state} = await connected()
+  const request = {v:1,type:'tasks',epoch:'e1',id:7,total:1,tasks:[{board:'work',title:'T'}]}
+  socket.receive({...request,epoch:'e0'})
+  state.shows = false
+  socket.receive(request)
+  await tick()
+  assert.deepEqual(lists,[{total:1,tasks:request.tasks}])
+  assert.equal(socket.sent.at(-1).type,'snapshot')
+  state.shows = true
+  socket.receive(request)
+  await tick()
+  assert.deepEqual(socket.sent.at(-1),{v:1,epoch:'e1',seq:2,adapter:'hermes',profile:'default',type:'tasks.shown',id:7})
+  bridge.dispose()
 })

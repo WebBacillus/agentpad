@@ -37,7 +37,7 @@ def flashing(light: Light) -> Light:
 class Frame:
     grid: tuple[tuple[Light, ...], ...]
     side: tuple[Light, ...]
-    top: tuple[Light, ...]  # Live, History, Limits, Prev, Next, Pin, Remove, unused
+    top: tuple[Light, ...]  # Live, History, Limits, Prev, Next, Pin, Remove, Tasks
 
 
 SIDE = {
@@ -99,7 +99,8 @@ def _direction(roster: Roster, pages: range) -> Light:
 
 
 def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: bool,
-           remove_held: bool = False, limits: tuple[Reading | None, ...] = (None,) * 4) -> Frame:
+           remove_held: bool = False, limits: tuple[Reading | None, ...] = (None,) * 4,
+           tasks: Light = OFF) -> Frame:
     rows = [roster.row(page, i) for i in range(ROWS)]
     if pin_held:
         grid = tuple((AMBER,) * COLUMNS if row and row.pinned else DARK_ROW for row in rows)
@@ -115,6 +116,6 @@ def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: 
         _direction(roster, range(page + 1, roster.pages)),
         AMBER if pin_held else OFF,
         RED if remove_held else OFF,
-        OFF,
+        tasks,
     )
     return Frame(grid, tuple(SIDE[row.status] if row else OFF for row in rows), top)

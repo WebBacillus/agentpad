@@ -17,7 +17,7 @@ A standalone daemon observing Hermes externally would simplify installation but 
 ## Controls
 
 ```text
-Top:   Live   History   Limits    Prev   Next   Pin   Remove   —
+Top:   Live   History   Limits    Prev   Next   Pin   Remove   Tasks
 Rows:  [ eight view indicators per conversation ]  (status / open)
 ```
 

@@ -192,6 +192,26 @@ export function createAdapter(host, emit, doc = document) {
     } catch { return false }
   }
   let title // the real one, while a marker may be showing
+  // Resolves to whether the wanted page is in front of the user.
+  async function raise(foreground, selected) {
+    // A process and class can own multiple windows. Mark this one only.
+    if (!doc.title.startsWith('AgentPad:')) title = doc.title
+    const token = crypto.randomUUID()
+    const marker = 'AgentPad:' + token
+    doc.title = marker
+    let timer
+    try {
+      const expired = new Promise(resolve => { timer = setTimeout(() => resolve(false), 2000) })
+      if (!await Promise.race([foreground(token), expired])) return selected() && visible()
+      for (let i = 0; i < 20 && selected() && !visible(); i++) {
+        await new Promise(resolve => setTimeout(resolve, 20))
+      }
+      return selected() && visible()
+    } finally {
+      clearTimeout(timer)
+      if (doc.title === marker) doc.title = title
+    }
+  }
   sync()
   usage()
   return {
@@ -213,23 +233,19 @@ export function createAdapter(host, emit, doc = document) {
       for (let i = 0; i < 50 && !selected(); i++) await new Promise(resolve => setTimeout(resolve, 20))
       if (!selected()) return false
       if (!foreground) return visible()
-      // A process and class can own multiple windows. Mark this one only.
-      if (!doc.title.startsWith('AgentPad:')) title = doc.title
-      const token = crypto.randomUUID()
-      const marker = 'AgentPad:' + token
-      doc.title = marker
-      let timer
-      try {
-        const expired = new Promise(resolve => { timer = setTimeout(() => resolve(false), 2000) })
-        if (!await Promise.race([foreground(token), expired])) return selected() && visible()
-        for (let i = 0; i < 20 && selected() && !visible(); i++) {
-          await new Promise(resolve => setTimeout(resolve, 20))
-        }
-        return selected() && visible()
-      } finally {
-        clearTimeout(timer)
-        if (doc.title === marker) doc.title = title
-      }
+      return raise(foreground, selected)
+    },
+    async showTasks({total, tasks}, foreground) {
+      if (!connected()) return false
+      host.navigate('/kanban')
+      const [newest, ...others] = tasks.map(({board, title}) => board + ': ' + title)
+      if (total > tasks.length) others.push(`and ${total - tasks.length} more`)
+      host.notify({
+        id:'agentpad-tasks', kind:'warning', durationMs:12000, message:newest,
+        title:total === 1 ? '1 task needs you' : `${total} tasks need you`,
+        ...others.length && {detail:others.join('\n'), detailOpen:true}
+      })
+      return raise(foreground, () => true)
     },
     dispose() {
       disposed = true
@@ -241,7 +257,7 @@ export function createAdapter(host, emit, doc = document) {
 
 // Client half of agentpad/bridge.py. Nothing is sent until the core proves it
 // wrote the pairing file, and every update is numbered so a loss is noticed.
-export function createBridge({profile, readPairing, snapshot, open, Socket = WebSocket, retry = 3000}) {
+export function createBridge({profile, readPairing, snapshot, open, showTasks, Socket = WebSocket, retry = 3000}) {
   const waiting = new Map() // window token -> resolve
   let ws, timer, epoch = null, seq = 0, disposed = false
 
@@ -282,7 +298,10 @@ export function createBridge({profile, readPairing, snapshot, open, Socket = Web
         begin(message.epoch)
       } else if (message.type === 'resync') begin(message.epoch)
       else if (message.type === 'open' && message.epoch === epoch) open(message.storedId, message.unvisited === true)
-      else if (message.type === 'foreground.result') {
+      else if (message.type === 'tasks' && message.epoch === epoch) {
+        const {id, total, tasks} = message
+        showTasks({total, tasks}).then(shown => { if (shown) post('tasks.shown', {id}) })
+      } else if (message.type === 'foreground.result') {
         waiting.get(message.token)?.(message.ok === true)
         waiting.delete(message.token)
       }
@@ -321,6 +340,10 @@ export default {
       async open(storedId, unvisited) {
         try { await adapter.open(storedId, bridge.foreground, unvisited) }
         catch { console.debug('AgentPad could not open the chat') }
+      },
+      async showTasks(list) {
+        try { return await adapter.showTasks(list, bridge.foreground) }
+        catch { console.debug('AgentPad could not show the tasks') }
       }
     })
     // Updates are missed while the gateway is away, so start a new epoch.

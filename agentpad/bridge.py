@@ -24,6 +24,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed
 
 from .protocol import VERSION, Event, ProtocolError, SessionKey, decode, parse
+from .tasks import Summary
 
 ORIGIN = 'file://'  # packaged Hermes Desktop; a filter, not authentication
 PAIRING = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') \
@@ -44,6 +45,7 @@ class _Connection:
 
     def renew(self):
         self.epoch, self.seq, self.known = secrets.token_hex(16), 0, set()
+        self.summaries = {}  # id -> task list sent but not confirmed as shown
 
     async def send(self, kind, **fields):
         try:
@@ -75,17 +77,19 @@ def _remove_pairing(path: Path, pairing: dict):
         pass
 
 
-async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Queue[SessionKey]', *,
+async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Queue[SessionKey | Summary]', *,
                 pairing_path: Path = PAIRING, foreground: Callable[[str], bool] | None = None,
-                listed: Callable[[SessionKey], bool] = lambda key: False, auth_timeout: float = 2) -> None:
+                listed: Callable[[SessionKey], bool] = lambda key: False,
+                on_shown: Callable[[Summary], None] = lambda summary: None, auth_timeout: float = 2) -> None:
     """Run until cancelled. `foreground` is blocking and runs in a thread.
 
-    Only chats a window reported can be opened, plus those `listed` accepts.
+    Only chats a window reported can be opened, plus those `listed` accepts. `on_shown` hears when the user has a task
+    list in front of them.
     """
     pairing: dict = {}
     shown: dict[SessionKey, list[_Connection]] = {}  # most recently shown last
     ready: list[_Connection] = []  # synchronized windows, most recently used last
-    numbers = count(1)
+    numbers, requests = count(1), count(1)
 
     def learn(connection, key, focused):
         connection.known.add(key)
@@ -140,6 +144,10 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
             connection.tasks.add(task)
             task.add_done_callback(connection.tasks.discard)
             return
+        if event.type == 'tasks.shown':
+            if summary := connection.summaries.pop(event.data['id'], None):
+                on_shown(summary)
+            return
         if event.type == 'snapshot':
             connection.owner = event.adapter, event.profile
             rank(connection, event.data['visible'])
@@ -181,6 +189,12 @@ async def serve(on_event: Callable[[Event], None], send_open_queue: 'asyncio.Que
         while True:
             key = await send_open_queue.get()
             # Never held for later: a tap must not act after the user moved on.
+            if isinstance(key, Summary):
+                if ready:
+                    target, request = ready[-1], next(requests)
+                    target.summaries[request] = key
+                    await target.send('tasks', epoch=target.epoch, id=request, total=key.total, tasks=key.rows)
+                continue
             visited = key in shown
             if visited:
                 windows = shown[key]

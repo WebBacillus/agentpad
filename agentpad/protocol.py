@@ -1,6 +1,6 @@
 """Version 1 adapter messages. Anything outside the allowlist is an error.
 
-Metadata only: there is deliberately no field that could carry a prompt,
+Metadata only, coming in: there is deliberately no field that could carry a prompt,
 command, argument or tool output. Errors never quote the offending input.
 """
 import json
@@ -102,6 +102,7 @@ SESSION_EVENTS = {
 CONNECTION_EVENTS = {
     'snapshot': {'sessions': _sessions, 'focused': _optional(_text), 'visible': _flag},
     'foreground': {'token': is_token},
+    'tasks.shown': {'id': _count},
 }
 
 

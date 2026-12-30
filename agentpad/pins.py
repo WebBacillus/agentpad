@@ -1,4 +1,4 @@
-"""Pinned positions, the only session data kept across restarts."""
+"""Pinned positions, the only session data kept across restarts, and safe file writing."""
 import json
 import logging
 import os
@@ -28,6 +28,22 @@ def _parse(text: str) -> dict[int, SessionKey]:
     return pins
 
 
+def write_private(path: Path, value) -> None:
+    """Replace a JSON file atomically, or raise OSError and leave it as it was."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f'.{path.name}.{secrets.token_hex(8)}')
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w') as file:
+            json.dump(value, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 class PinStore:
     def __init__(self, path: Path = PINS):
         self.path = path
@@ -47,15 +63,4 @@ class PinStore:
         """Replace the file atomically, or raise OSError and leave it as it was."""
         rows = [{'slot': slot, 'adapter': key[0], 'profile': key[1], 'storedId': key[2]}
                 for slot, key in sorted(pins.items())]
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        temporary = self.path.with_name(f'.{self.path.name}.{secrets.token_hex(8)}')
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            with os.fdopen(descriptor, 'w') as file:
-                json.dump({'v': 1, 'pins': rows}, file)
-                file.flush()
-                os.fsync(file.fileno())
-            os.replace(temporary, self.path)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
+        write_private(self.path, {'v': 1, 'pins': rows})

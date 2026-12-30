@@ -11,10 +11,10 @@ from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import limits, tasks
 from .bridge import PAIRING, serve
 from .controller import Controller
 from .hyprland import focus_window
-from .limits import fetch, watch
 from .mk1 import Launchpad, find_device
 from .pins import PinStore
 
@@ -105,21 +105,27 @@ async def _use(pad: Launchpad, controller: Controller, changed: asyncio.Event, l
 
 async def run(*, open_device: Callable[[], int | None] = open_launchpad, pins: PinStore | None = None,
               pairing_path: Path = PAIRING, foreground: Callable[[str], bool] = focus_window,
-              retry: float = 1, read_limits: Callable[[str], Awaitable[str]] = fetch) -> None:
+              retry: float = 1, read_limits: Callable[[str], Awaitable[str]] = limits.fetch,
+              kanban: Path = tasks.KANBAN, seen: Path = tasks.SEEN, task_interval: float = 10) -> None:
     """Run until cancelled."""
     opens: asyncio.Queue = asyncio.Queue()
     changed = asyncio.Event()
-    controller = Controller(opens.put_nowait, pins or PinStore())
+    controller = Controller(opens.put_nowait, pins or PinStore(), tasks.Tasks(seen))
 
     def on_event(event):
         controller.apply(event)
         changed.set()
 
-    async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(serve(on_event, opens, pairing_path=pairing_path, foreground=foreground,
-                                listed=controller.roster.has))
-        tasks.create_task(watch(controller.limits, changed.set, read_limits))
-        tasks.create_task(_drive(controller, changed, open_device, retry))
+    def on_shown(summary):
+        controller.tasks.shown(summary)
+        changed.set()
+
+    async with asyncio.TaskGroup() as group:
+        group.create_task(serve(on_event, opens, pairing_path=pairing_path, foreground=foreground,
+                                listed=controller.roster.has, on_shown=on_shown))
+        group.create_task(limits.watch(controller.limits, changed.set, read_limits))
+        group.create_task(tasks.watch(controller.tasks, changed.set, kanban, interval=task_interval))
+        group.create_task(_drive(controller, changed, open_device, retry))
 
 
 async def _until_stopped():
