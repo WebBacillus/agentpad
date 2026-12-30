@@ -35,7 +35,7 @@ def flashing(light: Light) -> Light:
 class Frame:
     grid: tuple[tuple[Light, ...], ...]
     side: tuple[Light, ...]
-    top: tuple[Light, ...]  # Live, History, Context, Prev, Next, Pin, unused, unused
+    top: tuple[Light, ...]  # Live, History, Context, Prev, Next, Pin, Remove, unused
 
 
 SIDE = {
@@ -86,10 +86,13 @@ def _direction(roster: Roster, pages: range) -> Light:
     return flashing(AMBER) if Status.WAITING in found else DIM_GREEN
 
 
-def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: bool) -> Frame:
+def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: bool,
+           remove_held: bool = False) -> Frame:
     rows = [roster.row(page, i) for i in range(ROWS)]
     if pin_held:
         grid = tuple((AMBER,) * COLUMNS if row and row.pinned else DARK_ROW for row in rows)
+    elif remove_held:
+        grid = tuple((RED,) * COLUMNS if row and row.removable else DARK_ROW for row in rows)
     else:
         grid = tuple(_DRAW[view](row, activity) if row else DARK_ROW for row in rows)
     top = (
@@ -97,6 +100,7 @@ def render(roster: Roster, activity: Activity, page: int, view: View, pin_held: 
         _direction(roster, range(page)),
         _direction(roster, range(page + 1, roster.pages)),
         AMBER if pin_held else OFF,
-        OFF, OFF,
+        RED if remove_held else OFF,
+        OFF,
     )
     return Frame(grid, tuple(SIDE[row.status] if row else OFF for row in rows), top)

@@ -299,3 +299,16 @@ def test_offline_pin_is_visible_in_the_overlay(desk):
     desk.roster.toggle_pin(0, 0)
     desk.send('disconnect', None)
     assert desk.frame(pin_held=True).grid[0] == (AMBER,) * 8
+
+
+def test_remove_overlay_marks_only_removable_rows(desk):
+    desk.start('a')
+    desk.start('b')
+    desk.finish('b')
+    before = desk.frame()
+    held = render(desk.roster, desk.activity, 0, View.LIVE, False, True)
+    assert held.grid == ((OFF,) * 8, (RED,) * 8, *((OFF,) * 8,) * 6)
+    assert held.side == before.side
+    assert held.top == (*before.top[:6], RED, OFF)
+    both = render(desk.roster, desk.activity, 0, View.LIVE, True, True)
+    assert both.grid == desk.frame(pin_held=True).grid

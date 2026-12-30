@@ -339,3 +339,62 @@ def test_pinned_chat_can_be_opened_before_hermes_knows_it_again(store):
     assert again.roster.target(0, 0) == key('a')
     assert again.roster.has(key('a'))
     assert not again.roster.has(key('b'))
+
+
+def removable_desk(store):
+    desk = Desk(store)
+    desk.visit('a', 'b', 'c')
+    return desk
+
+
+def test_removed_row_leaves_a_gap_that_the_next_chat_fills(store):
+    desk = removable_desk(store)
+    desk.roster.remove(0, 1)
+    assert [desk.roster.row(0, i) and desk.roster.row(0, i).key for i in range(3)] == [key('a'), None, key('c')]
+    assert not desk.roster.has(key('b'))
+    desk.visit('d')
+    assert desk.roster.row(0, 1).key == key('d')
+
+
+def test_removed_chat_returns_only_when_used_again(store):
+    desk = removable_desk(store)
+    desk.roster.remove(0, 0)
+    for kind, data in (('focus', {'visible': False}), ('working', {'busy': False}), ('waiting', {'waiting': False}),
+                       ('usage', {'used': 1, 'max': 2})):
+        desk.roster.apply(Event(kind, 'hermes', 'default', 'a', data, connection=1))
+        assert not desk.roster.has(key('a'))
+    desk.roster.apply(Event('message.start', 'hermes', 'default', 'a', connection=1))
+    assert desk.roster.row(0, 0).key == key('a')
+
+
+def test_working_or_waiting_chat_is_not_removed(store):
+    desk = removable_desk(store)
+    desk.roster.apply(Event('message.start', 'hermes', 'default', 'a', connection=1))
+    desk.roster.apply(Event('waiting', 'hermes', 'default', 'b', {'waiting': True}, connection=1))
+    for row in (0, 1):
+        assert not desk.roster.row(0, row).removable
+        desk.roster.remove(0, row)
+    assert desk.roster.has(key('a')) and desk.roster.has(key('b'))
+
+
+def test_dark_row_is_removable_even_if_it_was_working(store):
+    desk = removable_desk(store)
+    desk.roster.apply(Event('message.start', 'hermes', 'default', 'a', connection=1))
+    desk.roster.apply(Event('disconnect', connection=1))
+    desk.roster.remove(0, 0)
+    assert not desk.roster.has(key('a'))
+
+
+def test_removing_a_pinned_chat_forgets_the_pin(store):
+    desk = removable_desk(store)
+    desk.roster.toggle_pin(0, 0)
+    desk.roster.toggle_pin(0, 2)
+    desk.roster.remove(0, 0)
+    assert store.load() == {2: key('c')}
+
+
+def test_removing_an_empty_row_does_nothing(store):
+    roster = Roster(store)
+    roster.remove(0, 0)
+    roster.remove(9, 0)
+    assert roster.row(0, 0) is None

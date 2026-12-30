@@ -17,11 +17,11 @@ A standalone daemon observing Hermes externally would simplify installation but 
 ## Controls
 
 ```text
-Top:   Live   History   Context   Prev   Next   Pin   —   —
+Top:   Live   History   Context   Prev   Next   Pin   Remove   —
 Rows:  [ eight view indicators per conversation ]  (status / open)
 ```
 
-Top buttons numbered from left. Live is the default. Keep the page and row stable across views. Light the selected view and available page directions. Blink a direction when a conversation on that side needs input or has failed. Never switch pages automatically. Holding Pin shows pinned rows on the grid; tap a side button while holding it to toggle the pin without opening. Empty rows do nothing. Grid pads are indicators only for this release.
+Top buttons numbered from left. Live is the default. Keep the page and row stable across views. Light the selected view and available page directions. Blink a direction when a conversation on that side needs input or has failed. Never switch pages automatically. Holding Pin shows pinned rows on the grid; tap a side button while holding it to toggle the pin without opening. Holding Remove shows removable rows in red; tap a side button while holding it to clear that row, pinned or not. It ignores connected chats that are working or waiting, never changes the chat itself, and the chat returns when shown or on its next turn. Pin wins if both are held (user decision, 2026-12-30). Empty rows do nothing. Grid pads are indicators only for this release.
 
 Side LEDs, highest priority first: disconnected or unknown = dark, explicit failure = red, input or approval requested = flashing amber, working = flashing green, finished awaiting acknowledgment = yellow, acknowledged idle = dim green (user decision on the real device, 2026-12-30: its two greens look the same). Clear all stale activity on disconnect. Never infer a conversation failure from an individual failed tool call.
 

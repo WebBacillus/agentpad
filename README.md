@@ -2,7 +2,7 @@
 
 Turns a Novation Launchpad Mini MK1 into a desk display for AI agent chats. Each row is one chat: the lights show what it is doing, and the round button beside it opens it.
 
-It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page, pin and open. They never approve, send, run, cancel or delete anything.
+It works with Hermes Desktop on Linux with Hyprland. Buttons can only look, page, pin, open and clear a row from the display. They never approve, send, run, cancel or delete anything.
 
 ## Run
 
@@ -23,11 +23,12 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 | Top 1, 2, 3 | Live, History, Context |
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
+| Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
 | Side | Open that row's chat |
 
-Top 7, top 8 and the square pads do nothing when pressed.
+Top 8 and the square pads do nothing when pressed.
 
-A pinned chat keeps its row, even after a restart. Other rows can be reused once their chat is finished and seen. Unpinning a chat while Hermes is closed clears its row.
+A pinned chat keeps its row, even after a restart. Other rows can be reused once their chat is finished and seen. Remove also unpins, but ignores chats that are working or waiting for you. It never touches the chat in Hermes, and the row returns when the chat is shown again or starts a new reply.
 
 ## Lights
 
@@ -52,7 +53,7 @@ A pinned chat keeps its row, even after a restart. Other rows can be reused once
 - A chat appears once you have selected it in a Hermes window since that window loaded. Pinned chats are the exception.
 - Each Hermes window reports chats from one profile: the one in use when the plugin loaded there.
 - History starts empty when AgentPad starts, and again when Hermes reconnects.
-- After Hermes restarts, rows stay dark until you open their chats. Their side buttons still work while AgentPad keeps running, as long as Hermes still lists the chat. Pinning and unpinning a dark row clears it.
+- After Hermes restarts, rows stay dark until you open their chats. Their side buttons still work while AgentPad keeps running, as long as Hermes still lists the chat. Remove clears a dark row.
 - Not verified: restoring a minimized window, a live approval alert, and paging on the physical device. Automated tests cover the last two.
 
 ## Remove

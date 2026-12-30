@@ -294,3 +294,50 @@ def test_unpinned_row_reopens_after_hermes_restarts(tmp_path):
                 device.press('90287f902800')  # an empty row still does nothing
                 await client.silent()
     asyncio.run(main())
+
+
+def test_remove_chord_clears_the_row_without_opening(desk):
+    desk.start('a', 'b')
+    desk.controller.apply(Event('message.complete', 'hermes', 'default', 'a', {'outcome': 'success'}, connection=1))
+    desk.press('top', 6)
+    desk.tap('side', 0)
+    desk.tap('side', 1)  # still working
+    desk.tap('side', 5)  # empty
+    desk.release('top', 6)
+    assert desk.controller.roster.row(0, 0) is None
+    assert desk.controller.roster.row(0, 1).key == key('b')
+    desk.tap('side', 0)
+    assert desk.opens == []
+    desk.tap('side', 1)
+    assert desk.opens == [key('b')]
+
+
+def test_pin_wins_when_both_are_held(desk):
+    desk.start('a')
+    desk.controller.apply(Event('message.complete', 'hermes', 'default', 'a', {'outcome': 'success'}, connection=1))
+    desk.press('top', 6)
+    desk.press('top', 5)
+    desk.tap('side', 0)
+    assert desk.controller.roster.row(0, 0).pinned
+
+
+def test_unplugging_releases_remove(desk):
+    desk.start('a')
+    desk.press('top', 6)
+    desk.controller.released()
+    desk.tap('side', 0)
+    assert desk.opens == [key('a')]
+
+
+def test_failed_save_keeps_a_removed_pin(tmp_path, caplog):
+    desk = Desk(PinStore(tmp_path / 'file/pins.json'))
+    desk.start('a')
+    desk.controller.apply(Event('message.complete', 'hermes', 'default', 'a', {'outcome': 'success'}, connection=1))
+    desk.controller.roster.toggle_pin(0, 0)
+    (tmp_path / 'file/pins.json').unlink()
+    (tmp_path / 'file').rmdir()
+    (tmp_path / 'file').write_text('')
+    desk.press('top', 6)
+    desk.tap('side', 0)
+    assert desk.controller.roster.row(0, 0).pinned
+    assert 'remove' in caplog.text.lower()

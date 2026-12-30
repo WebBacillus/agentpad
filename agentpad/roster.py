@@ -28,6 +28,7 @@ class Row:
     key: SessionKey
     status: Status
     pinned: bool
+    removable: bool
 
 
 @dataclass(slots=True)
@@ -56,6 +57,11 @@ class _Session:
             return Status.UNKNOWN
         return Status.DONE if self.result else Status.IDLE
 
+    @property
+    def removable(self) -> bool:
+        """Not while it is working or waiting, unless no window can reach it."""
+        return not (self.links and (self.active or self.waiting))
+
 
 def _mark(members: set[int], connection: int, present: bool):
     (members.add if present else members.discard)(connection)
@@ -83,7 +89,7 @@ class Roster:
 
     def row(self, page: int, row: int) -> Row | None:
         session = self._at(page, row)
-        return Row(session.key, session.status, session.pinned) if session else None
+        return Row(session.key, session.status, session.pinned, session.removable) if session else None
 
     def target(self, page: int, row: int) -> SessionKey | None:
         """The chat a side button may open. The adapter re-checks unvisited ones."""
@@ -103,18 +109,22 @@ class Roster:
         session = self._at(page, row)
         if not session:
             return
-        slot = page * ROWS + row
-        pins = {i: key for i, key in enumerate(self._slots) if key and self._sessions[key].pinned}
-        if session.pinned:
-            del pins[slot]
-        else:
-            pins[slot] = session.key
-        if self._pins:
-            self._pins.save(pins)
-        session.pinned = not session.pinned
+        self._set_pinned(session, not session.pinned)
         if not session.pinned and not session.links:
-            self._slots[slot] = None
-            del self._sessions[session.key]
+            self._clear(session)
+
+    def remove(self, page: int, row: int) -> None:
+        """Clear a row, pinned or not. The chat itself is untouched and gets a
+        row again when it is shown or starts a turn.
+
+        Raises OSError, changing nothing, when a pin cannot be saved.
+        """
+        session = self._at(page, row)
+        if not session or not session.removable:
+            return
+        if session.pinned:
+            self._set_pinned(session, False)
+        self._clear(session)
 
     # --- events ---
 
@@ -178,6 +188,17 @@ class Roster:
         if page < 0 or not 0 <= row < ROWS or slot >= len(self._slots):
             return None
         return self._sessions.get(self._slots[slot])
+
+    def _set_pinned(self, session, pinned):
+        pins = {i: key for i, key in enumerate(self._slots)
+                if key and (pinned if key == session.key else self._sessions[key].pinned)}
+        if self._pins:
+            self._pins.save(pins)
+        session.pinned = pinned
+
+    def _clear(self, session):
+        self._slots[self._slots.index(session.key)] = None
+        del self._sessions[session.key]
 
     def _touch(self, session):
         session.used = next(self._clock)
