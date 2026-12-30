@@ -205,3 +205,18 @@ test('snapshot describes every mapped chat with its own state', async () => {
     {storedId:'b',busy:false,waiting:false,used:null,max:null}]})
   f.adapter.dispose()
 })
+
+test('leaving a chat for an empty screen says it is no longer being watched', async () => {
+  const f = fixture()
+  const focus = () => f.events.filter(e => e.type === 'focus')
+  f.doc.visibilityState = 'visible'
+  f.doc.hasFocus = () => true
+  f.doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(focus().at(-1).visible,true)
+  await f.set('focusedStoredSessionId',null)
+  await f.set('focusedSessionId',null)
+  assert.deepEqual(focus().at(-1),{type:'focus',profile:'default',storedId:'a',visible:false})
+  const count = focus().length
+  await f.set('focusedSessionId',null)
+  assert.equal(focus().length,count)
+})

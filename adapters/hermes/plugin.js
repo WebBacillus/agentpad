@@ -19,6 +19,7 @@ export function createAdapter(host, emit, doc = document) {
   const ids = new Map()
   const cleanup = []
   let disposed = false
+  let watched = null // chat last reported as selected
   function current() {
     return !disposed && state.gateway.get() === 'open' && state.focusedSessionProfile.get() === profile
   }
@@ -29,7 +30,13 @@ export function createAdapter(host, emit, doc = document) {
     if (!current()) return
     const runtime = state.focusedSessionId.get()
     const stored = state.focusedStoredSessionId.get()
-    if (!runtime || !stored) return
+    if (!runtime || !stored) {
+      // New Chat or a chat still loading: the previous one is off screen.
+      if (watched && stored !== watched) send('focus', watched, {visible:false})
+      if (stored !== watched) watched = null
+      return
+    }
+    watched = stored
     for (const [key, value] of ids) {
       if (value === stored) ids.delete(key)
     }
@@ -106,6 +113,7 @@ export function createAdapter(host, emit, doc = document) {
   cleanup.push(state.busyBySession.listen(updateBusy))
   cleanup.push(state.gateway.listen(() => {
     for (const known of [ids, busy, usages, prompts, tools]) known.clear()
+    watched = null
     sync()
   }))
   cleanup.push(host.onEvent('*', event => {
