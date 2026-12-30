@@ -24,7 +24,7 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
 | Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
-| Side | Open that row's chat |
+| Side | Open that row's chat; other windows dim for about a second so you can see where you landed |
 
 Top 8 and the square pads do nothing when pressed.
 

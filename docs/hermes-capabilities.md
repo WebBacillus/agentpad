@@ -46,6 +46,12 @@ Live check, 2026-12-30, full core rendered as text: a terminal call lit the term
 
 From the Hermes source: after a gateway drop, Desktop keeps its sessions but marks them not busy until their next event. Switching backends wipes them, and runtime ids may then be reused. The plugin therefore keeps only chats Desktop still tracks and forgets all of them on a wipe. A chat that was working through a drop shows steady amber until its next event. Selecting a chat of another profile counts as leaving the previous one. Covered by tests, not reproduced live.
 
+## Showing where you landed
+
+Hyprland 0.57.2, 2026-12-30. After focusing a window, AgentPad turns on `decoration.dim_inactive` for 1.2 seconds through `hyprctl eval`; a Hyprland timer restores the previous values. Measured: other windows at half brightness, no size changes, settings restored, repeats extend it. The user confirmed it is easy to spot. A window already in front is pointed out too.
+
+Tried and dropped: a thick colored border resizes the window. Border colors set with `set_prop` cannot be unset in this version; they stay until the window closes.
+
 ## Launchpad Mini MK1
 
 Physical device, USB `1235:0036`, 2026-12-30. Top buttons send control changes 104 to 111. Side buttons send notes 8, 24 up to 120. Grid notes are `16 * row + column` (corners and one middle pad pressed). Releases have velocity 0. Colors and the built in flashing were confirmed by eye. Bright and dim green look the same.

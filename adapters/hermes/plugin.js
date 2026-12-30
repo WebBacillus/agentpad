@@ -191,6 +191,7 @@ export function createAdapter(host, emit, doc = document) {
       return connected()
     } catch { return false }
   }
+  let title // the real one, while a marker may be showing
   sync()
   usage()
   return {
@@ -211,16 +212,16 @@ export function createAdapter(host, emit, doc = document) {
       const selected = () => current() && state.focusedStoredSessionId.get() === storedId
       for (let i = 0; i < 50 && !selected(); i++) await new Promise(resolve => setTimeout(resolve, 20))
       if (!selected()) return false
-      if (!foreground || visible()) return visible()
+      if (!foreground) return visible()
       // A process and class can own multiple windows. Mark this one only.
-      const title = doc.title
+      if (!doc.title.startsWith('AgentPad:')) title = doc.title
       const token = crypto.randomUUID()
       const marker = 'AgentPad:' + token
       doc.title = marker
       let timer
       try {
         const expired = new Promise(resolve => { timer = setTimeout(() => resolve(false), 2000) })
-        if (!await Promise.race([foreground(token), expired])) return false
+        if (!await Promise.race([foreground(token), expired])) return selected() && visible()
         for (let i = 0; i < 20 && selected() && !visible(); i++) {
           await new Promise(resolve => setTimeout(resolve, 20))
         }

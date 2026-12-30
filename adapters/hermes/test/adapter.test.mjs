@@ -347,3 +347,23 @@ test('a backend switch forgets chats even when it reuses a runtime id', async ()
   assert.equal(f.events.length,count)
   assert.deepEqual(f.adapter.snapshot().sessions,[])
 })
+
+test('a window already in front is still pointed out, and stays opened if that fails', async () => {
+  const f = watching(false)
+  f.doc.title = 'Original'
+  let asked = 0
+  assert.equal(await f.adapter.open('a', async () => { asked++; return true }),true)
+  assert.equal(await f.adapter.open('a', async () => { asked++; return false }),true)
+  assert.equal(asked,2)
+  assert.equal(f.doc.title,'Original')
+})
+
+test('overlapping opens still restore the original title', async () => {
+  const f = watching(false)
+  f.doc.title = 'Original'
+  const slow = () => new Promise(resolve => setTimeout(() => resolve(true),30))
+  const first = f.adapter.open('a',slow)
+  await new Promise(resolve => setTimeout(resolve,10))
+  await Promise.all([first,f.adapter.open('a',slow)])
+  assert.equal(f.doc.title,'Original')
+})
