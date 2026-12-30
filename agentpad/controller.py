@@ -66,8 +66,8 @@ class Controller:
             self.pin_held = True
         elif event.index == REMOVE:
             self.remove_held = True
-        elif event.index == TASKS and (summary := self.tasks.summary()):
-            self._show(summary)
+        elif event.index == TASKS:
+            self._show(self.tasks.summary())
 
     def _side(self, row: int):
         if self.pin_held:

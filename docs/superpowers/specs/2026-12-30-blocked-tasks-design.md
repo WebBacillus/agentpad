@@ -2,7 +2,7 @@
 
 **Why:** notice that a kanban task needs a decision without watching Hermes.
 
-**Decided by the user (2026-12-30):** one light on top button 8, visible in every view. Flashing amber for a new block, steady amber once seen, dark when nothing is blocked. Pressing it opens the Kanban page with a message that names the tasks. Reviews do not light it.
+**Decided by the user (2026-12-30):** one light on top button 8, visible in every view. Flashing amber for a new block, steady amber once seen, dark when nothing is blocked. Pressing it opens the Kanban page with a message that names the tasks; when nothing is blocked it opens the page without a message. Reviews do not light it.
 
 - **Goal:** a new block is noticed from any view. **Anti-goal:** a light that says "seen" when nothing was shown.
 - **Non-goals:** changing a task, showing how many or which on the grid, opening a chosen board or task. The plugin SDK can only open the page.

@@ -67,7 +67,6 @@ def test_empty_rows_and_reserved_buttons_do_nothing(desk):
     for index in range(8):
         desk.tap('side', index)
     desk.tap('top', 6)
-    desk.tap('top', 7)
     assert desk.opens == []
     assert desk.controller.frame() == before
 
@@ -234,7 +233,7 @@ def test_no_button_sends_anything_but_open(tmp_path):
                 for number in range(128):
                     if number != 8:
                         device.press(f'90{number:02x}7f90{number:02x}00')
-                for number in (*range(104, 109), 110, 111):
+                for number in (*range(104, 109), 110):
                     device.press(f'b0{number:02x}7fb0{number:02x}00')
                 await client.silent()
     asyncio.run(main())
@@ -389,4 +388,18 @@ def test_blocked_task_flashes_until_hermes_shows_it(tmp_path):
                 await core.until(lambda: device.light('b06f') == 0x3F)
                 put(db, 'a', 'ready', 'unblocked')
                 await core.until(lambda: device.light('b06f') == 0x0C)
+    asyncio.run(main())
+
+
+def test_tasks_button_opens_kanban_when_nothing_is_blocked(tmp_path):
+    async def main():
+        async with desk_running(tmp_path) as (core, device):
+            async with paired(core, 'a', focused='a') as client:
+                await core.until(lambda: device.light('9008') == 0x1C)
+                device.press('b06f7fb06f00')
+                request = await client.recv()
+                assert (request['type'], request['total'], request['tasks']) == ('tasks', 0, [])
+                await client.send(message('tasks.shown', 2, client.epoch, None, id=request['id']))
+                await client.silent()
+                assert device.light('b06f') == 0x0C
     asyncio.run(main())

@@ -386,3 +386,11 @@ test('showing tasks opens the kanban page, lists them and needs the window in fr
   assert.equal(await f.adapter.showTasks({total:1,tasks}, async () => true),false)
   assert.equal(went.length,3)
 })
+
+test('with nothing blocked the kanban page opens without a message', async () => {
+  const f = watching(false), went = [], notes = []
+  f.host.navigate = path => went.push(path)
+  f.host.notify = note => notes.push(note)
+  assert.equal(await f.adapter.showTasks({total:0,tasks:[]}, async () => true),true)
+  assert.deepEqual([went,notes],[['/kanban'],[]])
+})

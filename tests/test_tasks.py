@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from agentpad.tasks import Tasks, find_boards, read_board, watch
+from agentpad.tasks import Summary, Tasks, find_boards, read_board, watch
 
 DAY = 86400
 NOW = 1_800_000_000
@@ -76,7 +76,7 @@ def test_reading_never_writes_or_creates(home, tmp_path):
 def test_new_block_is_unseen_until_shown_and_again_when_it_repeats(home):
     db, tasks = board(home), Tasks()
     load(tasks, home)
-    assert not tasks.waiting and not tasks.unseen and tasks.summary() is None
+    assert not tasks.waiting and not tasks.unseen and tasks.summary() == Summary(0, (), {})
     put(db, 'a', 'blocked', 'blocked')
     load(tasks, home)
     assert tasks.unseen

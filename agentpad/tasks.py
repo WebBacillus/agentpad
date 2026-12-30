@@ -98,10 +98,8 @@ class Tasks:
         """Forget the tasks of boards that no longer exist."""
         self._boards = {name: tasks for name, tasks in self._boards.items() if name in boards}
 
-    def summary(self) -> Summary | None:
+    def summary(self) -> Summary:
         waiting = self.waiting
-        if not waiting:
-            return None
         marks: dict[str, int] = {}
         for task in waiting:
             marks[task.board] = max(task.event, marks.get(task.board, 0))

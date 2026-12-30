@@ -240,7 +240,7 @@ export function createAdapter(host, emit, doc = document) {
       host.navigate('/kanban')
       const [newest, ...others] = tasks.map(({board, title}) => board + ': ' + title)
       if (total > tasks.length) others.push(`and ${total - tasks.length} more`)
-      host.notify({
+      if (total) host.notify({
         id:'agentpad-tasks', kind:'warning', durationMs:12000, message:newest,
         title:total === 1 ? '1 task needs you' : `${total} tasks need you`,
         ...others.length && {detail:others.join('\n'), detailOpen:true}

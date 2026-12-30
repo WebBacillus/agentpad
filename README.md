@@ -34,7 +34,7 @@ Hermes windows connect by themselves within a few seconds. Stop with Ctrl+C or b
 | Top 4, 5 | Previous and next page; flashes when a chat there needs you |
 | Top 6 (Pin) | Hold to see pinned rows; hold and press a side button to pin or unpin |
 | Top 7 (Remove) | Hold to see removable rows in red; hold and press a side button to clear that row |
-| Top 8 (Tasks) | Flashes amber when a kanban task gets blocked; press to see which |
+| Top 8 (Tasks) | Open the Kanban page; flashes amber when a task gets blocked |
 | Side | Open that row's chat; other windows dim for about a second so you can see where you landed |
 
 The square pads do nothing when pressed.
@@ -76,7 +76,7 @@ Top 8 watches every Hermes kanban board, from any view:
 | Steady amber | You have seen it, but something is still blocked |
 | Dark | Nothing is blocked |
 
-Pressing it brings Hermes forward on the Kanban page with a message naming the five newest blocked tasks and their boards. Hermes opens the board you used last, so switch if the message names another. The light keeps flashing if Hermes is closed. Tasks in triage count only when Hermes moved them there for blocking repeatedly; tasks waiting for review do not count.
+Pressing it brings Hermes forward on the Kanban page. If anything is blocked, a message names the five newest tasks and their boards. Hermes opens the board you used last, so switch if the message names another. The light keeps flashing if Hermes is closed. Tasks in triage count only when Hermes moved them there for blocking repeatedly; tasks waiting for review do not count.
 
 The boards are checked every 10 seconds and only read. Task titles go to Hermes for the message and are not saved. When a board is first seen, tasks blocked for over a day start steady.
 
